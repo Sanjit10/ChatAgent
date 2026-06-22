@@ -27,10 +27,33 @@ func buildFooter(width int) string {
 	return fmt.Sprintf("%s%s%s", strings.Repeat(" ", side), footerText, strings.Repeat(" ", side))
 }
 
+func buildAuthView(m Model) string {
+	welcomeMessage := "ChatTUI — Login\n"
+	usernameField := fmt.Sprintf("\nUsername:\n%v", m.UsernameInput.View())
+	passwordField := fmt.Sprintf("\nPassword:\n%v", m.PasswordInput.View())
+	errorMessage := fmt.Sprintf("\nError authenticating: %v", m.ErrorMessage)
+	directionMessage := "\n Press Enter to login \n"
+
+	finalString := welcomeMessage + usernameField + passwordField
+	if m.ErrorMessage != "" {
+		finalString = finalString + errorMessage + directionMessage
+	} else {
+		finalString += directionMessage
+	}
+	return finalString
+
+}
+
 func (m Model) View() tea.View {
-	return tea.NewView(
-		buildHeader(m.Viewport.Width()) +
-			m.Viewport.View() + "\n" +
-			buildFooter(m.Viewport.Width()),
-	)
+	var currentView tea.View
+	if m.CurrentScreen != ScreenAuth {
+		currentView = tea.NewView(
+			buildHeader(m.Viewport.Width()) +
+				m.Viewport.View() + "\n" +
+				buildFooter(m.Viewport.Width()),
+		)
+	} else {
+		currentView = tea.NewView(buildAuthView(m))
+	}
+	return currentView
 }
