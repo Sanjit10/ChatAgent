@@ -1,0 +1,88 @@
+package screens
+
+import (
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"github.com/Sanjit10/ChatTUI/auth"
+)
+
+type authScreen struct {
+	UsernameInput textinput.Model
+	PasswordInput textinput.Model
+	ErrorMessage  string
+	Authenticator auth.Authenticator
+}
+type AuthSuccessMsg struct{}
+
+func (screen authScreen) toggleFocusedInput() (ScreenState, tea.Cmd) {
+	if screen.UsernameInput.Focused() {
+		screen.UsernameInput.Blur()
+		return screen, screen.PasswordInput.Focus()
+	}
+
+	screen.PasswordInput.Blur()
+	return screen, screen.UsernameInput.Focus()
+}
+
+func (screen authScreen) authenticate() (ScreenState, tea.Cmd) {
+	err := screen.Authenticator.Authenticate(screen.UsernameInput.Value(), screen.PasswordInput.Value())
+	if err != nil {
+		screen.ErrorMessage = err.Error()
+		return screen, nil
+	}
+
+	screen.ErrorMessage = ""
+	return screen, func() tea.Msg {
+		return AuthSuccessMsg{}
+	}
+}
+
+func (screen authScreen) updateFocusedInput(msg tea.Msg) (ScreenState, tea.Cmd) {
+	if screen.UsernameInput.Focused() {
+		var cmd tea.Cmd
+		screen.UsernameInput, cmd = screen.UsernameInput.Update(msg)
+		return screen, cmd
+	}
+
+	if screen.PasswordInput.Focused() {
+		var cmd tea.Cmd
+		screen.PasswordInput, cmd = screen.PasswordInput.Update(msg)
+		return screen, cmd
+	}
+
+	return screen, nil
+}
+
+func (screen authScreen) Update(msg tea.Msg) (ScreenState, tea.Cmd) {
+	keyPress, ok := msg.(tea.KeyPressMsg)
+	if !ok {
+		return screen.updateFocusedInput(msg)
+	}
+
+	switch keyPress.String() {
+	case "ctrl+c":
+		return screen, tea.Quit
+	case "tab":
+		return screen.toggleFocusedInput()
+	case "enter":
+		return screen.authenticate()
+	default:
+		return screen.updateFocusedInput(msg)
+	}
+}
+
+func (screen authScreen) View() string {}
+
+func (screen authScreen) Init() tea.Cmd {
+	return screen.UsernameInput.Focus()
+}
+
+func NewAuthScreen(authenticator auth.Authenticator) ScreenState {
+	passwordTextInput := textinput.New()
+	passwordTextInput.EchoMode = textinput.EchoPassword
+	screen := authScreen{
+		Authenticator: authenticator,
+	}
+	screen.PasswordInput = passwordTextInput
+	return screen
+}

@@ -1,49 +1,34 @@
 package cmd
 
 import (
-	"charm.land/bubbles/v2/textinput"
-	"charm.land/bubbles/v2/viewport"
+	"fmt"
+	"os"
+
 	tea "charm.land/bubbletea/v2"
-)
-
-type Screen int
-
-const (
-	ScreenAuth Screen = iota
-	ScreenChat
+	"github.com/Sanjit10/ChatTUI/auth"
+	"github.com/Sanjit10/ChatTUI/domain"
+	"github.com/Sanjit10/ChatTUI/screens"
+	"github.com/Sanjit10/ChatTUI/store"
 )
 
 type Model struct {
-	Messages      []Message
-	Viewport      viewport.Model
-	Authenticator Authenticator
-	CurrentScreen Screen
-	UsernameInput textinput.Model
-	PasswordInput textinput.Model
-	ErrorMessage  string
+	Screen          screens.ScreenState
+	StartupMessages []domain.Message
 }
 
-func InitModel(store ChatStore) (Model, error) {
-	chat, err := store.LoadMessages()
+func InitModel(chatStore store.ChatStore) (Model, error) {
+	chat, err := chatStore.LoadMessages()
 	if err != nil {
-		return Model{}, err
+		fmt.Fprintf(os.Stderr, err.Error())
+		chat = []domain.Message{}
 	}
-	passwordTextInput := textinput.New()
-	passwordTextInput.EchoMode = textinput.EchoPassword
-
 	model := Model{
-		Messages:      chat,
-		Viewport:      viewport.New(),
-		Authenticator: HardCodedAuth{},
-		CurrentScreen: ScreenAuth,
-		UsernameInput: textinput.New(),
-		PasswordInput: passwordTextInput,
+		Screen:          screens.NewAuthScreen(auth.HardCodedAuth{}),
+		StartupMessages: chat,
 	}
-	_ = model.UsernameInput.Focus()
 	return model, nil
 }
 
 func (m Model) Init() tea.Cmd {
-	cmd := m.UsernameInput.Focus()
-	return cmd
+	return m.Screen.Init()
 }

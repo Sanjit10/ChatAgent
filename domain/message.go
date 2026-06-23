@@ -1,4 +1,4 @@
-package cmd
+package domain
 
 type Message struct {
 	UserName string

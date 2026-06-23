@@ -1,10 +1,6 @@
-package cmd
+package auth
 
 import "fmt"
-
-type Authenticator interface {
-    Authenticate(username, password string) error
-}
 
 type HardCodedAuth struct {}
 
