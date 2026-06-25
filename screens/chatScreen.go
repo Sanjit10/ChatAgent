@@ -156,5 +156,6 @@ func NewChatScreen(messages []domain.Message, userName string, width, height int
 		UserMessageInput: userMessageTextInput,
 	}
 	screen.setViewportSize(width, height)
+	screen.Viewport.GotoBottom()
 	return screen
 }
