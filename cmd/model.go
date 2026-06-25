@@ -14,12 +14,14 @@ import (
 type Model struct {
 	Screen          screens.ScreenState
 	StartupMessages []domain.Message
+	Width           int
+	Height          int
 }
 
 func InitModel(chatStore store.ChatStore) (Model, error) {
 	chat, err := chatStore.LoadMessages()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, err.Error())
+		fmt.Fprintln(os.Stderr, err)
 		chat = []domain.Message{}
 	}
 	model := Model{

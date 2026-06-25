@@ -14,3 +14,5 @@ ChatTUI
 .idea/
 *.swp
 *.swo
+*.log
+*/data.json

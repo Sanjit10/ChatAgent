@@ -24,11 +24,14 @@ func chatViewportHeight(windowHeight int) int {
 	return height
 }
 
-func (screen *chatScreen) resizeViewport(windowSize tea.WindowSizeMsg) {
-
-	screen.Viewport.SetWidth(windowSize.Width)
-	screen.Viewport.SetHeight(chatViewportHeight(windowSize.Height))
+func (screen *chatScreen) setViewportSize(width, height int) {
+	screen.Viewport.SetWidth(width)
+	screen.Viewport.SetHeight(chatViewportHeight(height))
 	screen.Viewport.SetContent(renderMessage(screen.Messages))
+}
+
+func (screen *chatScreen) resizeViewport(windowSize tea.WindowSizeMsg) {
+	screen.setViewportSize(windowSize.Width, windowSize.Height)
 }
 
 func isQuitKey(keyPress tea.KeyPressMsg) bool {
@@ -69,6 +72,28 @@ func renderMessage(messages []domain.Message) string {
 	return sb.String()
 }
 
+func buildHeader(width int) string {
+	appName := "ChatTUI"
+	status := "Connected"
+	spaces := width - len(appName) - len(status)
+	if spaces <= 0 {
+		return ""
+	}
+
+	return fmt.Sprintf("\n%s%s%s\n", appName, strings.Repeat(" ", spaces), status)
+}
+
+func buildFooter(width int) string {
+	footerText := "---[ text input ]---"
+	totalSpaces := width - len(footerText)
+	if totalSpaces <= 0 {
+		return ""
+	}
+
+	side := totalSpaces / 2
+	return fmt.Sprintf("%s%s%s", strings.Repeat(" ", side), footerText, strings.Repeat(" ", side))
+}
+
 func (screen chatScreen) Update(msg tea.Msg) (ScreenState, tea.Cmd) {
 	if windowSize, ok := msg.(tea.WindowSizeMsg); ok {
 		screen.resizeViewport(windowSize)
@@ -86,11 +111,22 @@ func (screen chatScreen) Update(msg tea.Msg) (ScreenState, tea.Cmd) {
 	return screen.updateViewport(msg)
 }
 
-func (screen chatScreen) View() string
-func (screen chatScreen) Init() tea.Cmd {return nil} 
+func (screen chatScreen) View() string {
+	return buildHeader(screen.Viewport.Width()) +
+		screen.Viewport.View() + "\n" +
+		buildFooter(screen.Viewport.Width())
+}
 
-func NewChatScreen(messages []domain.Message) ScreenState {
-	return chatScreen{
+func (screen chatScreen) Init() tea.Cmd {
+	return nil
+}
+
+func NewChatScreen(messages []domain.Message, width, height int) ScreenState {
+	chatViewport := viewport.New()
+	screen := chatScreen{
 		Messages: messages,
+		Viewport: chatViewport,
 	}
+	screen.setViewportSize(width, height)
+	return screen
 }

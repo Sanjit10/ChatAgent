@@ -1,6 +1,8 @@
 package screens
 
 import (
+	"fmt"
+
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"github.com/Sanjit10/ChatTUI/auth"
@@ -71,7 +73,19 @@ func (screen authScreen) Update(msg tea.Msg) (ScreenState, tea.Cmd) {
 	}
 }
 
-func (screen authScreen) View() string {}
+func (screen authScreen) View() string {
+	welcomeMessage := "ChatTUI - Login\n"
+	usernameField := fmt.Sprintf("\nUsername:\n%v", screen.UsernameInput.View())
+	passwordField := fmt.Sprintf("\nPassword:\n%v", screen.PasswordInput.View())
+	directionMessage := "\n Press Enter to login \n"
+
+	if screen.ErrorMessage == "" {
+		return welcomeMessage + usernameField + passwordField + directionMessage
+	}
+
+	errorMessage := fmt.Sprintf("\nError authenticating: %v", screen.ErrorMessage)
+	return welcomeMessage + usernameField + passwordField + errorMessage + directionMessage
+}
 
 func (screen authScreen) Init() tea.Cmd {
 	return screen.UsernameInput.Focus()
@@ -80,9 +94,14 @@ func (screen authScreen) Init() tea.Cmd {
 func NewAuthScreen(authenticator auth.Authenticator) ScreenState {
 	passwordTextInput := textinput.New()
 	passwordTextInput.EchoMode = textinput.EchoPassword
+
+	usernameTextInput := textinput.New()
+	_ = usernameTextInput.Focus()
+
 	screen := authScreen{
 		Authenticator: authenticator,
+		UsernameInput: usernameTextInput,
+		PasswordInput: passwordTextInput,
 	}
-	screen.PasswordInput = passwordTextInput
 	return screen
 }

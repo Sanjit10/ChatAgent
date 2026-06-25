@@ -6,10 +6,11 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/Sanjit10/ChatTUI/cmd"
+	"github.com/Sanjit10/ChatTUI/store"
 )
 
 func main() {
-	jsStore := cmd.JsonStore{
+	jsStore := store.JsonStore{
 		Path: "./data.json",
 	}
 	intitialModel, err := cmd.InitModel(jsStore)
