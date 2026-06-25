@@ -14,7 +14,9 @@ type authScreen struct {
 	ErrorMessage  string
 	Authenticator auth.Authenticator
 }
-type AuthSuccessMsg struct{}
+type AuthSuccessMsg struct {
+	Username string
+}
 
 func (screen authScreen) toggleFocusedInput() (ScreenState, tea.Cmd) {
 	if screen.UsernameInput.Focused() {
@@ -35,7 +37,7 @@ func (screen authScreen) authenticate() (ScreenState, tea.Cmd) {
 
 	screen.ErrorMessage = ""
 	return screen, func() tea.Msg {
-		return AuthSuccessMsg{}
+		return AuthSuccessMsg{Username: screen.UsernameInput.Value()}
 	}
 }
 
