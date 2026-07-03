@@ -2,20 +2,51 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"net/http"
+	"os"
+
+	"github.com/joho/godotenv"
 )
 
-func setupAPI() {
-	ctx := context.Background()
+func main() {
+	// load env
+	godotenv.Load()
+
+	// Create a root ctx and a CancelFunc which can be used to cancel retentionMap goroutine
+	rootCtx := context.Background()
+	ctx, cancel := context.WithCancel(rootCtx)
+
+	defer cancel()
+
+	setupAPI(ctx)
+
+	// Serve web socket
+	err := http.ListenAndServeTLS(
+		os.Getenv("WS_PORT"),
+		"./services/gateway/secrets/server.crt",
+		"./services/gateway/secrets/server.key",
+		nil,
+	)
+	if err != nil {
+		log.Fatal("ListenAndServe: ", err)
+	}
+
+}
+
+// setupAPI will start all Routes and their Handlers
+func setupAPI(ctx context.Context) {
+
+	// Create a Manager instance used to handle WebSocket Connections
 	manager := NewManager(ctx)
 
+	// Serve the ./frontend directory at Route /
 	http.Handle("/", http.FileServer(http.Dir("./services/testFE")))
 	http.HandleFunc("/login", manager.loginHandler)
 	http.HandleFunc("/ws", manager.serveWS)
-}
 
-func main() {
-	setupAPI()
-	log.Fatal(http.ListenAndServe(":8080", nil))
+	http.HandleFunc("/debug", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, len(manager.clients))
+	})
 }

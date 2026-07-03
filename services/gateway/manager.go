@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log"
 	"net/http"
 	"sync"
@@ -13,52 +12,75 @@ import (
 	"github.com/gorilla/websocket"
 )
 
-var websocketUpgrader = websocket.Upgrader{
-	ReadBufferSize:  1024,
-	WriteBufferSize: 1024,
-	CheckOrigin:     CORSManager,
+var (
+	/**
+	websocketUpgrader is used to upgrade incomming HTTP requests into a persitent websocket connection
+	*/
+	websocketUpgrader = websocket.Upgrader{
+		CheckOrigin:     checkOrigin,
+		ReadBufferSize:  1024,
+		WriteBufferSize: 1024,
+	}
+)
+
+var (
+	ErrEventNotSupported = errors.New("Unsupported EventType.")
+)
+
+func checkOrigin(r *http.Request) bool {
+
+	origin := r.Header.Get("Origin")
+
+	switch origin {
+	case "https://localhost:8080":
+		return true
+	default:
+		return false
+	}
 }
 
+// Manager is used to hold references to all Clients Registered, and Broadcasting etc
 type Manager struct {
 	clients ClientList
 	sync.RWMutex
-	otps RetentionMap
-
 	handlers map[string]EventHandler
+	otps     RetentionMap
 }
 
+// NewManager is used to initalize all the values inside the manager
 func NewManager(ctx context.Context) *Manager {
 	m := &Manager{
 		clients:  make(ClientList),
 		handlers: make(map[string]EventHandler),
-		otps:     NewRetentionMap(ctx, 5*time.Second),
+		// Create a new retentionMap that removes Otps older than 5 seconds
+		otps: NewRetentionMap(ctx, 5*time.Second),
 	}
 	m.setupEventHandlers()
 	return m
 }
 
+// setupEventHandlers configures and adds all handlers
+func (m *Manager) setupEventHandlers() {
+	m.handlers[EventSendMessage] = SendMessageHandler
+	m.handlers[EventChangeRoom] = ChatRoomHandler
+}
+
+// routeEvent is used to make sure the correct event goes into the correct handler
 func (m *Manager) routeEvent(event Event, c *Client) error {
+	// Check if Handler is present in Map
 	if handler, ok := m.handlers[event.Type]; ok {
+		// Execute the handler and return any err
 		if err := handler(event, c); err != nil {
 			return err
 		}
 		return nil
 	} else {
-		return errors.New("no such handler")
+		return ErrEventNotSupported
 	}
 }
 
-func SendMessage(event Event, c *Client) error {
-	fmt.Println(event)
-	return nil
-}
-
-func (wsm *Manager) setupEventHandlers() {
-	wsm.handlers[EventSendMessage] = SendMessage
-}
-
 // loginHandler is used to verify an user authentication and return a one time password
-func (wsm *Manager) loginHandler(w http.ResponseWriter, r *http.Request) {
+func (m *Manager) loginHandler(w http.ResponseWriter, r *http.Request) {
 
 	type userLoginRequest struct {
 		Username string `json:"username"`
@@ -80,7 +102,7 @@ func (wsm *Manager) loginHandler(w http.ResponseWriter, r *http.Request) {
 		}
 
 		// add a new OTP
-		otp := wsm.otps.NewOTP()
+		otp := m.otps.NewOTP()
 
 		resp := response{
 			OTP: otp.Key,
@@ -101,58 +123,58 @@ func (wsm *Manager) loginHandler(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusUnauthorized)
 }
 
-func (wsm *Manager) serveWS(w http.ResponseWriter, r *http.Request) {
+// serveWS is a HTTP Handler that the has the Manager that allows connections
+func (m *Manager) serveWS(w http.ResponseWriter, r *http.Request) {
+
 	// Grab the OTP in the Get param
 	otp := r.URL.Query().Get("otp")
 	if otp == "" {
-		// Tell the user its not authorized
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
 
 	// Verify OTP is existing
-	if !wsm.otps.VerifyOTP(otp) {
+	if !m.otps.VerifyOTP(otp) {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
 
-	// upgrade regular http connection to websocket
-	wsConn, err := websocketUpgrader.Upgrade(w, r, nil)
+	log.Println("New connection")
+	conn, err := websocketUpgrader.Upgrade(w, r, nil)
 	if err != nil {
-		fmt.Printf("Error: %v", err)
+		log.Println(err)
+		return
 	}
 
-	// create a new client on new connection
-	client := NewClient(wsConn, wsm)
-	wsm.addClient(client)
+	// Create New Client
+	client := NewClient(conn, m)
+	// Add the newly created client to the manager
+	m.addClient(client)
 
-	// Start Client Processes
 	go client.readMessages()
 	go client.writeMessages()
 }
 
-func (wsm *Manager) addClient(client *Client) {
-	wsm.Lock()
-	defer wsm.Unlock()
-	wsm.clients[client] = true
+// addClient will add clients to our clientList
+func (m *Manager) addClient(client *Client) {
+	// Lock so we can manipulate
+	m.Lock()
+	defer m.Unlock()
+
+	// Add Client
+	m.clients[client] = true
 }
 
-func (wsm *Manager) removeClient(client *Client) {
-	wsm.Lock()
-	defer wsm.Unlock()
+// removeClient will remove the client and clean up
+func (m *Manager) removeClient(client *Client) {
+	m.Lock()
+	defer m.Unlock()
 
-	if _, ok := wsm.clients[client]; ok {
+	// Check if Client exists, then delete it
+	if _, ok := m.clients[client]; ok {
+		// close connection
 		client.connection.Close()
-		delete(wsm.clients, client)
+		// remove
+		delete(m.clients, client)
 	}
-
-}
-func CORSManager(r *http.Request) bool {
-	// switch r.Header.Get("Origin") {
-	// case "http://localhost:8080":
-	// 	return true
-	// default:
-	// 	return false
-	// }
-	return true
 }
