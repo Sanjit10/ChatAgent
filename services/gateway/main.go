@@ -1,12 +1,14 @@
 package main
 
 import (
+	"context"
 	"log"
 	"net/http"
 )
 
 func setupAPI() {
-	manager := NewManager()
+	ctx := context.Background()
+	manager := NewManager(ctx)
 
 	http.Handle("/", http.FileServer(http.Dir("./services/testFE")))
 	http.HandleFunc("/login", manager.loginHandler)

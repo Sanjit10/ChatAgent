@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"log"
+	"time"
 
 	"github.com/gorilla/websocket"
 )
@@ -15,6 +16,11 @@ type Client struct {
 	// gorilla only supports one write at a time so egress is required
 	egress chan Event
 }
+
+var (
+	pongWait     = 10 * time.Second
+	pingInterval = 9 * pongWait / 10
+)
 
 func NewClient(conn *websocket.Conn, wsm *Manager) *Client {
 	return &Client{
@@ -29,6 +35,14 @@ func (client *Client) readMessages() {
 		// cleanup connection
 		client.manager.removeClient(client)
 	}()
+
+	if err := client.connection.SetReadDeadline(time.Now().Add(pongWait)); err != nil {
+		log.Println(err)
+		return
+	}
+	client.connection.SetPongHandler(client.pongHandler)
+	client.connection.SetReadLimit(512)
+
 	for {
 		_, payload, err := client.connection.ReadMessage()
 		if err != nil {
@@ -64,6 +78,8 @@ func (client *Client) writeMessages() {
 		client.manager.removeClient(client)
 	}()
 
+	pingTimer := time.NewTicker(pingInterval)
+
 	for {
 		select {
 		case message, ok := <-client.egress:
@@ -74,6 +90,7 @@ func (client *Client) writeMessages() {
 				); err != nil {
 					log.Println("connection closed: ", err)
 				}
+				return
 			}
 
 			data, err := json.Marshal(message)
@@ -87,8 +104,28 @@ func (client *Client) writeMessages() {
 				data,
 			); err != nil {
 				log.Println("failed to send message: ", err)
+				return
 			}
 			log.Println("message sent")
+		case _ = <-pingTimer.C:
+			if err := client.connection.WriteMessage(
+				websocket.PingMessage,
+				[]byte(``),
+			); err != nil {
+				log.Println("failed to send ping message: ", err)
+				return
+			}
+			log.Println("ping sent")
+
 		}
 	}
+}
+
+func (c *Client) pongHandler(pongMsg string) error {
+	log.Println("Pong received")
+	if err := c.connection.SetReadDeadline(time.Now().Add(pongWait)); err != nil {
+		log.Println(err)
+		return err
+	}
+	return nil
 }
