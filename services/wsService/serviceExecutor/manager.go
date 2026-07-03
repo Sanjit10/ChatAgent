@@ -1,4 +1,4 @@
-package main
+package serviceexecutor
 
 import (
 	"context"
@@ -80,7 +80,7 @@ func (m *Manager) routeEvent(event Event, c *Client) error {
 }
 
 // loginHandler is used to verify an user authentication and return a one time password
-func (m *Manager) loginHandler(w http.ResponseWriter, r *http.Request) {
+func (m *Manager) LoginHandler(w http.ResponseWriter, r *http.Request) {
 
 	type userLoginRequest struct {
 		Username string `json:"username"`
@@ -124,7 +124,7 @@ func (m *Manager) loginHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 // serveWS is a HTTP Handler that the has the Manager that allows connections
-func (m *Manager) serveWS(w http.ResponseWriter, r *http.Request) {
+func (m *Manager) ServeWS(w http.ResponseWriter, r *http.Request) {
 
 	// Grab the OTP in the Get param
 	otp := r.URL.Query().Get("otp")

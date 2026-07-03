@@ -1,4 +1,4 @@
-package main
+package serviceexecutor
 
 import (
 	"encoding/json"

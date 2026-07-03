@@ -1,5 +1,4 @@
-// Package main - the OTP file is used for having a OTP manager
-package main
+package serviceexecutor
 
 import (
 	"context"

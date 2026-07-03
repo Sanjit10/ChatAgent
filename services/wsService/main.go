@@ -2,11 +2,11 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"log"
 	"net/http"
 	"os"
 
+	serviceexecutor "github.com/Sanjit10/ChatServer/services/wsService/serviceExecutor"
 	"github.com/joho/godotenv"
 )
 
@@ -25,8 +25,8 @@ func main() {
 	// Serve web socket
 	err := http.ListenAndServeTLS(
 		os.Getenv("WS_PORT"),
-		"./services/gateway/secrets/server.crt",
-		"./services/gateway/secrets/server.key",
+		"./services/wsService/secrets/server.crt",
+		"./services/wsService/secrets/server.key",
 		nil,
 	)
 	if err != nil {
@@ -39,14 +39,10 @@ func main() {
 func setupAPI(ctx context.Context) {
 
 	// Create a Manager instance used to handle WebSocket Connections
-	manager := NewManager(ctx)
+	manager := serviceexecutor.NewManager(ctx)
 
 	// Serve the ./frontend directory at Route /
-	http.Handle("/", http.FileServer(http.Dir("./services/testFE")))
-	http.HandleFunc("/login", manager.loginHandler)
-	http.HandleFunc("/ws", manager.serveWS)
-
-	http.HandleFunc("/debug", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, len(manager.clients))
-	})
+	http.Handle("/", http.FileServer(http.Dir("./services/dummy_frontend")))
+	http.HandleFunc("/login", manager.LoginHandler)
+	http.HandleFunc("/ws", manager.ServeWS)
 }
