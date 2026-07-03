@@ -5,6 +5,7 @@ import (
 	"log"
 	"time"
 
+	"github.com/Sanjit10/ChatServer/database"
 	"github.com/gorilla/websocket"
 )
 
@@ -14,14 +15,14 @@ type ClientList map[*Client]bool
 // Client is a websocket client, basically a frontend visitor
 type Client struct {
 	// the websocket connection
-	connection *websocket.Conn
-
 	// manager is the manager used to manage the client
-	manager *Manager
 	// egress is used to avoid concurrent writes on the WebSocket
-	egress chan Event
 	// chatroom is used to know what room user is in
-	chatroom string
+	connection *websocket.Conn
+	manager    *Manager
+	egress     chan Event
+	chatroom   string
+	dbQ        *database.Queries
 }
 
 var (
@@ -39,6 +40,7 @@ func NewClient(conn *websocket.Conn, manager *Manager) *Client {
 		connection: conn,
 		manager:    manager,
 		egress:     make(chan Event),
+		dbQ:        manager.dbQ,
 	}
 }
 

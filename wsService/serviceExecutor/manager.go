@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Sanjit10/ChatServer/database"
 	"github.com/gorilla/websocket"
 )
 
@@ -41,19 +42,21 @@ func checkOrigin(r *http.Request) bool {
 
 // Manager is used to hold references to all Clients Registered, and Broadcasting etc
 type Manager struct {
-	clients ClientList
 	sync.RWMutex
+
+	clients  ClientList
 	handlers map[string]EventHandler
 	otps     RetentionMap
+	dbQ      *database.Queries
 }
 
 // NewManager is used to initalize all the values inside the manager
-func NewManager(ctx context.Context) *Manager {
+func NewManager(ctx context.Context, dbQ *database.Queries) *Manager {
 	m := &Manager{
 		clients:  make(ClientList),
 		handlers: make(map[string]EventHandler),
-		// Create a new retentionMap that removes Otps older than 5 seconds
-		otps: NewRetentionMap(ctx, 5*time.Second),
+		otps:     NewRetentionMap(ctx, 5*time.Second),
+		dbQ:      dbQ,
 	}
 	m.setupEventHandlers()
 	return m
