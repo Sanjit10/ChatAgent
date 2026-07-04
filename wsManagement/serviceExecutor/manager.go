@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Sanjit10/ChatServer/database"
+	database "github.com/Sanjit10/ChatServer/sqlDB"
 	"github.com/gorilla/websocket"
 )
 

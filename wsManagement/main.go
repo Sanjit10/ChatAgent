@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"os"
 
-	"github.com/Sanjit10/ChatServer/database"
-	serviceexecutor "github.com/Sanjit10/ChatServer/wsService/serviceExecutor"
+	database "github.com/Sanjit10/ChatServer/sqlDB"
+	serviceexecutor "github.com/Sanjit10/ChatServer/wsManagement/serviceExecutor"
 	"github.com/joho/godotenv"
 	_ "github.com/lib/pq"
 )
@@ -35,8 +35,8 @@ func main() {
 	// Serve web socket
 	err = http.ListenAndServeTLS(
 		os.Getenv("WS_PORT"),
-		"./services/wsService/secrets/server.crt",
-		"./services/wsService/secrets/server.key",
+		"./secrets/server.crt",
+		"./secrets/server.key",
 		nil,
 	)
 	if err != nil {
