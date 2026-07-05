@@ -7,31 +7,41 @@ import (
 	"net/http"
 	"os"
 
-	redisdb "github.com/Sanjit10/ChatServer/redisDB"
 	database "github.com/Sanjit10/ChatServer/sqlDB"
+	userauth "github.com/Sanjit10/ChatServer/userManagement/userAuth"
 	"github.com/joho/godotenv"
 	_ "github.com/lib/pq"
 )
 
-type App struct {
-	dbQueries *database.Queries
-	redisConn *redisdb.RedisConn
-}
-
-func setupAPIs(db *sql.DB, rdb *redisdb.RedisConn) (*http.ServeMux, *http.ServeMux) {
+func setupAPIs(db *sql.DB) (http.Handler, http.Handler) {
 	dbQueries := database.New(db)
-	app := App{
-		dbQueries: dbQueries,
-		redisConn: rdb,
-	}
+	authHandler := userauth.NewHandler(dbQueries)
 
 	publicMux := http.NewServeMux()
-	publicMux.HandleFunc("POST /login", app.LoginHandler)
+	publicMux.HandleFunc("POST /api/signup", authHandler.SignUpHandler)
+	publicMux.HandleFunc("POST /api/login", authHandler.LoginHandler)
+	publicMux.HandleFunc("POST /api/refresh", authHandler.RefreshHandler)
+	publicMux.HandleFunc("POST /api/revoke", authHandler.RevokeHandler)
 
 	privateMux := http.NewServeMux()
 	privateMux.HandleFunc("GET /health", handlerReadiness)
 
-	return publicMux, privateMux
+	return withCORS(publicMux), privateMux
+}
+
+func withCORS(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "https://localhost:8080")
+		w.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
+
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+
+		next.ServeHTTP(w, r)
+	})
 }
 
 func handlerReadiness(w http.ResponseWriter, r *http.Request) {
@@ -52,11 +62,8 @@ func main() {
 	}
 	defer db.Close()
 
-	rdbConn := redisdb.ConnectToRdb()
-	defer rdbConn.RdbClient.Conn().Close()
-
 	// setupRoutes
-	publicMux, privateMux := setupAPIs(db, rdbConn)
+	publicMux, privateMux := setupAPIs(db)
 
 	// setup servers
 	bctx := context.Background()

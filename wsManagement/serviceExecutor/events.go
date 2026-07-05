@@ -54,7 +54,7 @@ func SendMessageHandler(event Event, c *Client) error {
 
 	broadMessage.Sent = time.Now()
 	broadMessage.Message = chatevent.Message
-	broadMessage.From = chatevent.From
+	broadMessage.From = c.userName
 
 	data, err := json.Marshal(broadMessage)
 	if err != nil {

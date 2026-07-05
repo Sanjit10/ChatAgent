@@ -24,8 +24,8 @@ func (config *ServerConfig) shutDownServer(bctx context.Context) {
 }
 
 func runServers(
-	publicMux *http.ServeMux,
-	privateMux *http.ServeMux,
+	publicMux http.Handler,
+	privateMux http.Handler,
 	bctx context.Context,
 ) {
 	// err channel

@@ -39,6 +39,27 @@ func (q *Queries) CreateRefreshToken(ctx context.Context, arg CreateRefreshToken
 	return i, err
 }
 
+const getRefreshToken = `-- name: GetRefreshToken :one
+SELECT token, user_id, created_at, updated_at, expires_at, revoked_at 
+FROM refresh_token
+WHERE token=$1
+`
+
+// Select all rows from 'refresh_token'
+func (q *Queries) GetRefreshToken(ctx context.Context, token string) (RefreshToken, error) {
+	row := q.db.QueryRowContext(ctx, getRefreshToken, token)
+	var i RefreshToken
+	err := row.Scan(
+		&i.Token,
+		&i.UserID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ExpiresAt,
+		&i.RevokedAt,
+	)
+	return i, err
+}
+
 const revokeToken = `-- name: RevokeToken :one
 UPDATE refresh_token
 SET revoked_at = $1, updated_at = NOW()

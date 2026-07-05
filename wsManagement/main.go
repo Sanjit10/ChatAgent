@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"database/sql"
 	"log"
 	"net/http"
@@ -24,13 +23,7 @@ func main() {
 		log.Fatal("Couldn't load the database.")
 	}
 
-	// Create a root ctx and a CancelFunc which can be used to cancel retentionMap goroutine
-	rootCtx := context.Background()
-	ctx, cancel := context.WithCancel(rootCtx)
-
-	defer cancel()
-
-	setupAPI(ctx, db)
+	setupAPI(db)
 
 	// Serve web socket
 	err = http.ListenAndServeTLS(
@@ -46,15 +39,14 @@ func main() {
 }
 
 // setupAPI will start all Routes and their Handlers
-func setupAPI(ctx context.Context, db *sql.DB) {
+func setupAPI(db *sql.DB) {
 	// queries
 	dbQueries := database.New(db)
 
 	// Create a Manager instance used to handle WebSocket Connections
-	manager := serviceexecutor.NewManager(ctx, dbQueries)
+	manager := serviceexecutor.NewManager(dbQueries, os.Getenv("JWT_TOKEN"))
 
 	// Serve the ./frontend directory at Route /
-	http.Handle("/", http.FileServer(http.Dir("./services/dummy_frontend")))
-	http.HandleFunc("/login", manager.LoginHandler)
+	http.Handle("/", http.FileServer(http.Dir("./testFrontEnd")))
 	http.HandleFunc("/ws", manager.ServeWS)
 }

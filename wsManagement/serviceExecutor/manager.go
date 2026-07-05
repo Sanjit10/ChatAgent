@@ -1,14 +1,12 @@
 package serviceexecutor
 
 import (
-	"context"
-	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
 	"sync"
-	"time"
 
+	"github.com/Sanjit10/ChatServer/internal/token"
 	database "github.com/Sanjit10/ChatServer/sqlDB"
 	"github.com/gorilla/websocket"
 )
@@ -44,19 +42,19 @@ func checkOrigin(r *http.Request) bool {
 type Manager struct {
 	sync.RWMutex
 
-	clients  ClientList
-	handlers map[string]EventHandler
-	otps     RetentionMap
-	dbQ      *database.Queries
+	clients   ClientList
+	handlers  map[string]EventHandler
+	dbQ       *database.Queries
+	jwtSecret string
 }
 
 // NewManager is used to initalize all the values inside the manager
-func NewManager(ctx context.Context, dbQ *database.Queries) *Manager {
+func NewManager(dbQ *database.Queries, jwtSecret string) *Manager {
 	m := &Manager{
-		clients:  make(ClientList),
-		handlers: make(map[string]EventHandler),
-		otps:     NewRetentionMap(ctx, 5*time.Second),
-		dbQ:      dbQ,
+		clients:   make(ClientList),
+		handlers:  make(map[string]EventHandler),
+		dbQ:       dbQ,
+		jwtSecret: jwtSecret,
 	}
 	m.setupEventHandlers()
 	return m
@@ -82,63 +80,28 @@ func (m *Manager) routeEvent(event Event, c *Client) error {
 	}
 }
 
-// loginHandler is used to verify an user authentication and return a one time password
-func (m *Manager) LoginHandler(w http.ResponseWriter, r *http.Request) {
-
-	type userLoginRequest struct {
-		Username string `json:"username"`
-		Password string `json:"password"`
-	}
-
-	var req userLoginRequest
-	err := json.NewDecoder(r.Body).Decode(&req)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-
-	// Authenticate user / Verify Access token, what ever auth method you use
-	if req.Username == "sanjit" && req.Password == "123" {
-		// format to return otp in to the frontend
-		type response struct {
-			OTP string `json:"otp"`
-		}
-
-		// add a new OTP
-		otp := m.otps.NewOTP()
-
-		resp := response{
-			OTP: otp.Key,
-		}
-
-		data, err := json.Marshal(resp)
-		if err != nil {
-			log.Println(err)
-			return
-		}
-		// Return a response to the Authenticated user with the OTP
-		w.WriteHeader(http.StatusOK)
-		w.Write(data)
-		return
-	}
-
-	// Failure to auth
-	w.WriteHeader(http.StatusUnauthorized)
-}
-
 // serveWS is a HTTP Handler that the has the Manager that allows connections
 func (m *Manager) ServeWS(w http.ResponseWriter, r *http.Request) {
 
-	// Grab the OTP in the Get param
-	otp := r.URL.Query().Get("otp")
-	if otp == "" {
-		w.WriteHeader(http.StatusUnauthorized)
+	accessToken := r.URL.Query().Get("token")
+	if accessToken == "" {
+		http.Error(w, "missing access token", http.StatusUnauthorized)
 		return
 	}
 
-	// Verify OTP is existing
-	if !m.otps.VerifyOTP(otp) {
-		w.WriteHeader(http.StatusUnauthorized)
+	userID, err := token.ValidateAccess(accessToken, m.jwtSecret)
+	if err != nil {
+		if errors.Is(err, token.ErrExpired) {
+			http.Error(w, "access token expired", http.StatusUnauthorized)
+			return
+		}
+		http.Error(w, "invalid access token", http.StatusUnauthorized)
+		return
+	}
+
+	user, err := m.dbQ.GetUserByID(r.Context(), userID)
+	if err != nil {
+		http.Error(w, "user not found", http.StatusUnauthorized)
 		return
 	}
 
@@ -150,7 +113,7 @@ func (m *Manager) ServeWS(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Create New Client
-	client := NewClient(conn, m)
+	client := NewClient(conn, m, user)
 	// Add the newly created client to the manager
 	m.addClient(client)
 

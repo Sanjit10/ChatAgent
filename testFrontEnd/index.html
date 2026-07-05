@@ -45,8 +45,8 @@
         -->
         <div style="border: 3px solid black;margin-top: 30px;">
             <form id="login-form">
-                <label for="username">username:</label>
-                <input type="text" id="username" name="username"><br>
+                <label for="email">email:</label>
+                <input type="email" id="email" name="email"><br>
                 <label for="password">password:</label>
                 <input type="password" id="password" name="password"><br><br>
                 <input type="submit" value="Login">
@@ -62,6 +62,12 @@
 
         // selectedchat is by default General.
         var selectedchat = "general";
+        var accessToken = "";
+        var refreshToken = "";
+        var currentUserName = "";
+        var conn = null;
+
+        const userManagementBaseURL = "https://localhost:8060";
 
         /**
          * Event is used to wrap all messages Send and Recieved
@@ -163,7 +169,7 @@
         function sendMessage() {
             var newmessage = document.getElementById("message");
             if (newmessage != null) {
-                let outgoingEvent = new SendMessageEvent(newmessage.value, "percy");
+                let outgoingEvent = new SendMessageEvent(newmessage.value, currentUserName);
                 sendEvent("send_message", outgoingEvent)
             }
             return false;
@@ -175,6 +181,10 @@
          * payload - the data payload
          * */
         function sendEvent(eventName, payload) {
+            if (!conn || conn.readyState !== WebSocket.OPEN) {
+                alert("websocket is not connected");
+                return;
+            }
             // Create a event Object with a event named send_message
             const event = new Event(eventName, payload);
             // Format as JSON and send
@@ -186,14 +196,17 @@
          * */
         function login() {
             let formData = {
-                "username": document.getElementById("username").value,
+                "email": document.getElementById("email").value,
                 "password": document.getElementById("password").value
             }
             // Send the request
-            fetch("login", {
+            fetch(userManagementBaseURL + "/api/login", {
                 method: 'post',
                 body: JSON.stringify(formData),
                 mode: 'cors',
+                headers: {
+                    "Content-Type": "application/json"
+                },
             }).then((response) => {
                 if (response.ok) {
                     return response.json();
@@ -201,29 +214,87 @@
                     throw 'unauthorized';
                 }
             }).then((data) => {
-                // Now we have a OTP, send a Request to Connect to WebSocket
-                connectWebsocket(data.otp);
+                accessToken = data.access_token;
+                refreshToken = data.refresh_token;
+                currentUserName = data.user_name || data.email;
+
+                connectWebsocket();
             }).catch((e) => { alert(e) });
             return false;
+        }
+
+        function refreshAccessToken() {
+            if (!refreshToken) {
+                return Promise.reject("missing refresh token");
+            }
+
+            return fetch(userManagementBaseURL + "/api/refresh", {
+                method: "post",
+                mode: "cors",
+                headers: {
+                    "Authorization": "Bearer " + refreshToken
+                }
+            }).then((response) => {
+                if (!response.ok) {
+                    throw "could not refresh access token";
+                }
+                return response.json();
+            }).then((data) => {
+                accessToken = data.access_token;
+                return accessToken;
+            });
+        }
+
+        function isAccessTokenExpired(token) {
+            if (!token) {
+                return true;
+            }
+
+            try {
+                const payloadSegment = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+                const paddedPayload = payloadSegment.padEnd(payloadSegment.length + (4 - payloadSegment.length % 4) % 4, "=");
+                const payload = JSON.parse(atob(paddedPayload));
+                if (!payload.exp) {
+                    return false;
+                }
+                return payload.exp * 1000 <= Date.now();
+            } catch (e) {
+                return true;
+            }
         }
         /**
          * ConnectWebsocket will connect to websocket and add listeners
          * */
-        function connectWebsocket(otp) {
+        function connectWebsocket(hasRetried) {
             // Check if the browser supports WebSocket
             if (window["WebSocket"]) {
+                if (isAccessTokenExpired(accessToken)) {
+                    refreshAccessToken()
+                        .then(() => connectWebsocket(true))
+                        .catch((e) => alert(e));
+                    return;
+                }
+
                 console.log("supports websockets");
-                // Connect to websocket using OTP as a GET parameter
-                conn = new WebSocket("wss://" + document.location.host + "/ws?otp=" + otp);
+                // Connect to websocket using access token as a GET parameter
+                conn = new WebSocket("wss://" + document.location.host + "/ws?token=" + encodeURIComponent(accessToken));
+                let opened = false;
 
                 // Onopen
                 conn.onopen = function (evt) {
+                    opened = true;
                     document.getElementById("connection-header").innerHTML = "Connected to Websocket: true";
                 }
 
                 conn.onclose = function (evt) {
                     // Set disconnected
                     document.getElementById("connection-header").innerHTML = "Connected to Websocket: false";
+                    if (!opened && !hasRetried) {
+                        document.getElementById("connection-header").innerHTML = "Access token rejected; refreshing token";
+                        refreshAccessToken()
+                            .then(() => connectWebsocket(true))
+                            .catch((e) => alert(e));
+                    }
                 }
 
                 // Add a listener to the onmessage event

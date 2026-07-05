@@ -6,6 +6,7 @@ import (
 	"time"
 
 	database "github.com/Sanjit10/ChatServer/sqlDB"
+	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 )
 
@@ -23,6 +24,9 @@ type Client struct {
 	egress     chan Event
 	chatroom   string
 	dbQ        *database.Queries
+	userID     uuid.UUID
+	userName   string
+	email      string
 }
 
 var (
@@ -35,12 +39,15 @@ var (
 )
 
 // NewClient is used to initialize a new Client with all required values initialized
-func NewClient(conn *websocket.Conn, manager *Manager) *Client {
+func NewClient(conn *websocket.Conn, manager *Manager, user database.User) *Client {
 	return &Client{
 		connection: conn,
 		manager:    manager,
 		egress:     make(chan Event),
 		dbQ:        manager.dbQ,
+		userID:     user.UserID,
+		userName:   user.UserName,
+		email:      user.Email,
 	}
 }
 

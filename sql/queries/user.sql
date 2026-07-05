@@ -6,3 +6,7 @@ RETURNING *;
 -- name: GetUserByEmail :one
 SELECT * FROM Users
 WHERE email = $1;
+
+-- name: GetUserByID :one
+SELECT * FROM Users
+WHERE user_id = $1;

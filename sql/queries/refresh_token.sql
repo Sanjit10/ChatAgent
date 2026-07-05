@@ -8,3 +8,9 @@ UPDATE refresh_token
 SET revoked_at = $1, updated_at = NOW()
 WHERE token=$2
 RETURNING *;
+
+-- name: GetRefreshToken :one
+-- Select all rows from 'refresh_token'
+SELECT * 
+FROM refresh_token
+WHERE token=$1;
