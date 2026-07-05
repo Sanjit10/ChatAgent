@@ -62,7 +62,7 @@ type RevokeInput struct {
 func NewService(dbQueries *sqlDB.Queries) *Service {
 	return &Service{
 		dbQueries:       dbQueries,
-		tokenSecret:     os.Getenv("JWT_TOKEN"),
+		tokenSecret:     os.Getenv("JWT_SECRET"),
 		accessTokenTTL:  30 * time.Minute,
 		refreshTokenTTL: 24 * time.Hour,
 	}

@@ -1,349 +1,754 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 
 <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta http-equiv="X-UA-Compatible" content="ie=edge" />
-    <title>PP - Websockets</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Musak Test Chat</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet">
 </head>
 
 <body>
-    <div class="center">
-        <h1>Amazing Chat Application</h1>
-        <h3 id="chat-header">Currently in chat: general</h3>
-        <h3 id="connection-header">Connected to Websocket: false</h3>
-
-        <!--
-        Here is a form that allows us to select what Chatroom to be in
-        -->
-        <form id="chatroom-selection">
-            <label for="chatroom">Chatroom:</label>
-            <input type="text" id="chatroom" name="chatroom"><br><br>
-            <input type="submit" value="Change chatroom">
-        </form>
-
-        <br>
-        <!--
-        Textarea to show messages from users
-        -->
-        <textarea class="messagearea" id="chatmessages" readonly name="chatmessages" rows="4" cols="50"
-            placeholder="Welcome to the general chatroom, here messages from others will appear"></textarea>
-
-        <br>
-        <!--
-        Chatroom-message form is used to send messages
-        -->
-        <form id="chatroom-message">
-            <label for="message">Message:</label>
-            <input type="text" id="message" name="message"><br><br>
-            <input type="submit" value="Send message">
-        </form>
-
-        <!--
-        login form is used to login
-        -->
-        <div style="border: 3px solid black;margin-top: 30px;">
-            <form id="login-form">
-                <label for="email">email:</label>
-                <input type="email" id="email" name="email"><br>
-                <label for="password">password:</label>
-                <input type="password" id="password" name="password"><br><br>
-                <input type="submit" value="Login">
-            </form>
+  <div class="crt-overlay"></div>
+  <main class="shell">
+    <section class="terminal auth-view" id="auth-view">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">musak test client</p>
+          <h1>Auth terminal</h1>
         </div>
+        <div class="status-pill" id="auth-status">offline</div>
+      </header>
 
-    </div>
+      <div class="tabs" role="tablist">
+        <button class="tab active" id="login-tab" type="button">login</button>
+        <button class="tab" id="signup-tab" type="button">signup</button>
+      </div>
 
-    <!--
-        Javascript that is used to Connect to Websocket and Handle New messages
-    -->
-    <script type="text/javascript">
+      <form class="panel active" id="login-form">
+        <label>
+          <span>email</span>
+          <input autocomplete="email" id="login-email" name="email" type="email" required />
+        </label>
+        <label>
+          <span>password</span>
+          <input autocomplete="current-password" id="login-password" name="password" type="password" required />
+        </label>
+        <button class="primary" type="submit">login + connect</button>
+      </form>
 
-        // selectedchat is by default General.
-        var selectedchat = "general";
-        var accessToken = "";
-        var refreshToken = "";
-        var currentUserName = "";
-        var conn = null;
+      <form class="panel" id="signup-form">
+        <label>
+          <span>handle</span>
+          <input autocomplete="username" id="signup-username" name="user_name" type="text" required />
+        </label>
+        <label>
+          <span>email</span>
+          <input autocomplete="email" id="signup-email" name="email" type="email" required />
+        </label>
+        <label>
+          <span>password</span>
+          <input autocomplete="new-password" id="signup-password" name="password" type="password" required />
+        </label>
+        <button class="primary" type="submit">create account</button>
+      </form>
 
-        const userManagementBaseURL = "https://localhost:8060";
+      <pre class="log" id="auth-log">ready.</pre>
+    </section>
 
-        /**
-         * Event is used to wrap all messages Send and Recieved
-         * on the Websocket
-         * The type is used as a RPC
-         * */
-        class Event {
-            // Each Event needs a Type
-            // The payload is not required
-            constructor(type, payload) {
-                this.type = type;
-                this.payload = payload;
-            }
+    <section class="terminal chat-view hidden" id="chat-view">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow" id="user-label">not signed in</p>
+          <h1 id="room-label">general</h1>
+        </div>
+        <div class="status-row">
+          <div class="status-pill" id="token-status">token unknown</div>
+          <div class="status-pill" id="connection-status">ws closed</div>
+        </div>
+      </header>
+
+      <section class="workspace">
+        <aside class="sidebar">
+          <form id="room-form">
+            <label>
+              <span>room</span>
+              <input id="room-input" name="room" type="text" value="general" />
+            </label>
+            <button type="submit">change room</button>
+          </form>
+
+          <div class="token-box">
+            <div>
+              <span>access</span>
+              <strong id="access-expiry">unknown</strong>
+            </div>
+            <button id="refresh-button" type="button">refresh token</button>
+            <button id="reconnect-button" type="button">reconnect ws</button>
+            <button class="danger" id="logout-button" type="button">revoke + logout</button>
+          </div>
+        </aside>
+
+        <section class="chat-panel">
+          <div class="messages" id="messages"></div>
+          <form class="composer" id="message-form">
+            <input id="message-input" name="message" type="text" placeholder="type message..." autocomplete="off" />
+            <button class="primary" type="submit">send</button>
+          </form>
+        </section>
+      </section>
+    </section>
+  </main>
+
+  <script>
+    const userManagementBaseURL = "https://localhost:8060";
+
+    let selectedRoom = "general";
+    let accessToken = "";
+    let refreshToken = "";
+    let currentUser = null;
+    let conn = null;
+
+    class Event {
+      constructor(type, payload) {
+        this.type = type;
+        this.payload = payload;
+      }
+    }
+
+    class SendMessageEvent {
+      constructor(message, from) {
+        this.message = message;
+        this.from = from;
+      }
+    }
+
+    class ChangeRoomEvent {
+      constructor(name) {
+        this.name = name;
+      }
+    }
+
+    function qs(id) {
+      return document.getElementById(id);
+    }
+
+    function setText(id, value) {
+      qs(id).textContent = value;
+    }
+
+    function authLog(line) {
+      qs("auth-log").textContent = `${new Date().toLocaleTimeString()}  ${line}`;
+    }
+
+    function appendMessage(line, kind = "message") {
+      const row = document.createElement("div");
+      row.className = `message ${kind}`;
+      row.textContent = line;
+      qs("messages").appendChild(row);
+      qs("messages").scrollTop = qs("messages").scrollHeight;
+    }
+
+    function decodeJwtPayload(token) {
+      const payloadSegment = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+      const paddedPayload = payloadSegment.padEnd(payloadSegment.length + (4 - payloadSegment.length % 4) % 4, "=");
+      return JSON.parse(atob(paddedPayload));
+    }
+
+    function tokenExpiry(token) {
+      if (!token) {
+        return null;
+      }
+      try {
+        const payload = decodeJwtPayload(token);
+        return payload.exp ? new Date(payload.exp * 1000) : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function isAccessTokenExpired() {
+      const expiry = tokenExpiry(accessToken);
+      return !expiry || expiry <= new Date();
+    }
+
+    function updateTokenStatus() {
+      const expiry = tokenExpiry(accessToken);
+      if (!expiry) {
+        setText("token-status", "token missing");
+        setText("access-expiry", "unknown");
+        return;
+      }
+
+      const expired = expiry <= new Date();
+      setText("token-status", expired ? "token expired" : "token valid");
+      setText("access-expiry", expiry.toLocaleTimeString());
+    }
+
+    function showChat() {
+      qs("auth-view").classList.add("hidden");
+      qs("chat-view").classList.remove("hidden");
+      setText("user-label", `${currentUser.user_name} <${currentUser.email}>`);
+      setText("room-label", selectedRoom);
+      updateTokenStatus();
+    }
+
+    function showAuth() {
+      qs("chat-view").classList.add("hidden");
+      qs("auth-view").classList.remove("hidden");
+      setText("auth-status", "offline");
+    }
+
+    function apiFetch(path, options) {
+      return fetch(userManagementBaseURL + path, {
+        mode: "cors",
+        ...options,
+        headers: {
+          "Content-Type": "application/json",
+          ...(options && options.headers ? options.headers : {}),
+        },
+      }).then(async (response) => {
+        if (response.status === 204) {
+          return null;
         }
-        /**
-         * SendMessageEvent is used to send messages to other clients
-         * */
-        class SendMessageEvent {
-            constructor(message, from) {
-                this.message = message;
-                this.from = from;
-            }
+
+        const text = await response.text();
+        const data = text ? JSON.parse(text) : null;
+        if (!response.ok) {
+          throw new Error(data && data.error ? data.error : response.statusText);
         }
-        /**
-         * NewMessageEvent is messages comming from clients
-         * */
-        class NewMessageEvent {
-            constructor(message, from, sent) {
-                this.message = message;
-                this.from = from;
-                this.sent = sent;
-            }
-        }
+        return data;
+      });
+    }
 
-        /**
-         * routeEvent is a proxy function that routes
-         * events into their correct Handler
-         * based on the type field
-         * */
-        function routeEvent(event) {
+    function signup(evt) {
+      evt.preventDefault();
+      const body = {
+        user_name: qs("signup-username").value.trim(),
+        email: qs("signup-email").value.trim(),
+        password: qs("signup-password").value,
+      };
 
-            if (event.type === undefined) {
-                alert("no 'type' field in event");
-            }
-            switch (event.type) {
-                case "new_message":
-                    // Format payload
-                    const messageEvent = Object.assign(new NewMessageEvent, event.payload);
-                    appendChatMessage(messageEvent);
-                    break;
-                default:
-                    alert("unsupported message type");
-                    break;
-            }
+      authLog("creating account...");
+      apiFetch("/api/signup", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }).then(() => {
+        authLog("account created. login form filled.");
+        qs("login-email").value = body.email;
+        qs("login-password").value = body.password;
+        activateTab("login");
+      }).catch((err) => authLog(err.message));
+    }
 
-        }
-        /**
-         * appendChatMessage takes in new messages and adds them to the chat
-         * */
-        function appendChatMessage(messageEvent) {
-            var date = new Date(messageEvent.sent);
-            // format message
-            const formattedMsg = `${date.toLocaleString()}: ${messageEvent.message}`;
-            // Append Message
-            textarea = document.getElementById("chatmessages");
-            textarea.innerHTML = textarea.innerHTML + "\n" + formattedMsg;
-            textarea.scrollTop = textarea.scrollHeight;
-        }
+    function login(evt) {
+      evt.preventDefault();
+      const body = {
+        email: qs("login-email").value.trim(),
+        password: qs("login-password").value,
+      };
 
-        /**
-         * ChangeChatRoomEvent is used to switch chatroom
-         * */
-        class ChangeChatRoomEvent {
-            constructor(name) {
-                this.name = name;
-            }
-        }
-        /**
-         * changeChatRoom will update the value of selectedchat
-         * and also notify the server that it changes chatroom
-         * */
-        function changeChatRoom() {
-            // Change Header to reflect the Changed chatroom
-            var newchat = document.getElementById("chatroom");
-            if (newchat != null && newchat.value != selectedchat) {
-                selectedchat = newchat.value;
-                header = document.getElementById("chat-header").innerHTML = "Currently in chat: " + selectedchat;
-
-                let changeEvent = new ChangeChatRoomEvent(selectedchat);
-                sendEvent("change_room", changeEvent);
-                textarea = document.getElementById("chatmessages");
-                textarea.innerHTML = `You changed room into: ${selectedchat}`;
-            }
-            return false;
-        }
-        /**
-         * sendMessage will send a new message onto the Chat
-         * */
-        function sendMessage() {
-            var newmessage = document.getElementById("message");
-            if (newmessage != null) {
-                let outgoingEvent = new SendMessageEvent(newmessage.value, currentUserName);
-                sendEvent("send_message", outgoingEvent)
-            }
-            return false;
-        }
-
-        /**
-         * sendEvent
-         * eventname - the event name to send on
-         * payload - the data payload
-         * */
-        function sendEvent(eventName, payload) {
-            if (!conn || conn.readyState !== WebSocket.OPEN) {
-                alert("websocket is not connected");
-                return;
-            }
-            // Create a event Object with a event named send_message
-            const event = new Event(eventName, payload);
-            // Format as JSON and send
-            conn.send(JSON.stringify(event));
-        }
-        /**
-         * login will send a login request to the server and then 
-         * connect websocket
-         * */
-        function login() {
-            let formData = {
-                "email": document.getElementById("email").value,
-                "password": document.getElementById("password").value
-            }
-            // Send the request
-            fetch(userManagementBaseURL + "/api/login", {
-                method: 'post',
-                body: JSON.stringify(formData),
-                mode: 'cors',
-                headers: {
-                    "Content-Type": "application/json"
-                },
-            }).then((response) => {
-                if (response.ok) {
-                    return response.json();
-                } else {
-                    throw 'unauthorized';
-                }
-            }).then((data) => {
-                accessToken = data.access_token;
-                refreshToken = data.refresh_token;
-                currentUserName = data.user_name || data.email;
-
-                connectWebsocket();
-            }).catch((e) => { alert(e) });
-            return false;
-        }
-
-        function refreshAccessToken() {
-            if (!refreshToken) {
-                return Promise.reject("missing refresh token");
-            }
-
-            return fetch(userManagementBaseURL + "/api/refresh", {
-                method: "post",
-                mode: "cors",
-                headers: {
-                    "Authorization": "Bearer " + refreshToken
-                }
-            }).then((response) => {
-                if (!response.ok) {
-                    throw "could not refresh access token";
-                }
-                return response.json();
-            }).then((data) => {
-                accessToken = data.access_token;
-                return accessToken;
-            });
-        }
-
-        function isAccessTokenExpired(token) {
-            if (!token) {
-                return true;
-            }
-
-            try {
-                const payloadSegment = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-                const paddedPayload = payloadSegment.padEnd(payloadSegment.length + (4 - payloadSegment.length % 4) % 4, "=");
-                const payload = JSON.parse(atob(paddedPayload));
-                if (!payload.exp) {
-                    return false;
-                }
-                return payload.exp * 1000 <= Date.now();
-            } catch (e) {
-                return true;
-            }
-        }
-        /**
-         * ConnectWebsocket will connect to websocket and add listeners
-         * */
-        function connectWebsocket(hasRetried) {
-            // Check if the browser supports WebSocket
-            if (window["WebSocket"]) {
-                if (isAccessTokenExpired(accessToken)) {
-                    refreshAccessToken()
-                        .then(() => connectWebsocket(true))
-                        .catch((e) => alert(e));
-                    return;
-                }
-
-                console.log("supports websockets");
-                // Connect to websocket using access token as a GET parameter
-                conn = new WebSocket("wss://" + document.location.host + "/ws?token=" + encodeURIComponent(accessToken));
-                let opened = false;
-
-                // Onopen
-                conn.onopen = function (evt) {
-                    opened = true;
-                    document.getElementById("connection-header").innerHTML = "Connected to Websocket: true";
-                }
-
-                conn.onclose = function (evt) {
-                    // Set disconnected
-                    document.getElementById("connection-header").innerHTML = "Connected to Websocket: false";
-                    if (!opened && !hasRetried) {
-                        document.getElementById("connection-header").innerHTML = "Access token rejected; refreshing token";
-                        refreshAccessToken()
-                            .then(() => connectWebsocket(true))
-                            .catch((e) => alert(e));
-                    }
-                }
-
-                // Add a listener to the onmessage event
-                conn.onmessage = function (evt) {
-                    console.log(evt);
-                    // parse websocket message as JSON
-                    const eventData = JSON.parse(evt.data);
-                    // Assign JSON data to new Event Object
-                    const event = Object.assign(new Event, eventData);
-                    // Let router manage message
-                    routeEvent(event);
-                }
-
-            } else {
-                alert("Not supporting websockets");
-            }
-        }
-        /**
-         * Once the website loads
-         * */
-        window.onload = function () {
-            // Apply our listener functions to the submit event on both forms
-            // we do it this way to avoid redirects
-            document.getElementById("chatroom-selection").onsubmit = changeChatRoom;
-            document.getElementById("chatroom-message").onsubmit = sendMessage;
-            document.getElementById("login-form").onsubmit = login;
-
-
+      authLog("logging in...");
+      apiFetch("/api/login", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }).then((data) => {
+        accessToken = data.access_token;
+        refreshToken = data.refresh_token;
+        currentUser = {
+          id: data.user_id,
+          user_name: data.user_name,
+          email: data.email,
         };
-    </script>
+        setText("auth-status", "authenticated");
+        showChat();
+        connectWebSocket();
+      }).catch((err) => authLog(err.message));
+    }
 
-    <style type="text/css">
-        body {
-            overflow: hidden;
-            padding: 0;
-            margin: 0;
-            width: 100%;
-            height: 100%;
-            background: rgb(66, 56, 56);
+    function refreshAccessToken() {
+      if (!refreshToken) {
+        return Promise.reject(new Error("missing refresh token"));
+      }
+
+      setText("token-status", "refreshing");
+      return apiFetch("/api/refresh", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${refreshToken}`,
+        },
+      }).then((data) => {
+        accessToken = data.access_token;
+        updateTokenStatus();
+        appendMessage("access token refreshed", "system");
+        return accessToken;
+      });
+    }
+
+    function revokeAndLogout() {
+      const token = refreshToken;
+      closeWebSocket();
+      accessToken = "";
+      refreshToken = "";
+      currentUser = null;
+      qs("messages").innerHTML = "";
+      showAuth();
+
+      if (!token) {
+        authLog("logged out.");
+        return;
+      }
+
+      apiFetch("/api/revoke", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      }).then(() => {
+        authLog("refresh token revoked.");
+      }).catch((err) => {
+        authLog(`logout local; revoke failed: ${err.message}`);
+      });
+    }
+
+    function closeWebSocket() {
+      if (conn) {
+        conn.close();
+        conn = null;
+      }
+      setText("connection-status", "ws closed");
+    }
+
+    function connectWebSocket(hasRetried = false) {
+      if (!window.WebSocket) {
+        appendMessage("browser does not support websockets", "error");
+        return;
+      }
+
+      if (isAccessTokenExpired()) {
+        refreshAccessToken()
+          .then(() => connectWebSocket(true))
+          .catch((err) => appendMessage(err.message, "error"));
+        return;
+      }
+
+      closeWebSocket();
+      setText("connection-status", "ws connecting");
+      conn = new WebSocket(`wss://${document.location.host}/ws?token=${encodeURIComponent(accessToken)}`);
+      let opened = false;
+
+      conn.onopen = function () {
+        opened = true;
+        setText("connection-status", "ws open");
+        appendMessage(`connected as ${currentUser.user_name}`, "system");
+        changeRoom(null, true);
+      };
+
+      conn.onclose = function () {
+        setText("connection-status", "ws closed");
+        if (!opened && !hasRetried) {
+          appendMessage("websocket rejected token; refreshing", "system");
+          refreshAccessToken()
+            .then(() => connectWebSocket(true))
+            .catch((err) => appendMessage(err.message, "error"));
         }
+      };
 
-        .center {
-            margin: auto;
-            width: 50%;
-            border: 3px solid green;
-            padding: 10px;
+      conn.onmessage = function (evt) {
+        const event = JSON.parse(evt.data);
+        routeEvent(event);
+      };
+    }
+
+    function routeEvent(event) {
+      switch (event.type) {
+        case "new_message": {
+          const sent = new Date(event.payload.sent).toLocaleTimeString();
+          appendMessage(`${sent}  ${event.payload.from}: ${event.payload.message}`);
+          break;
         }
-    </style>
+        default:
+          appendMessage(`unsupported event: ${event.type}`, "error");
+      }
+    }
 
+    function sendEvent(eventName, payload) {
+      if (!conn || conn.readyState !== WebSocket.OPEN) {
+        appendMessage("websocket is not connected", "error");
+        return;
+      }
+      conn.send(JSON.stringify(new Event(eventName, payload)));
+    }
+
+    function changeRoom(evt, silent = false) {
+      if (evt) {
+        evt.preventDefault();
+      }
+      const nextRoom = qs("room-input").value.trim() || "general";
+      selectedRoom = nextRoom;
+      setText("room-label", selectedRoom);
+      sendEvent("change_room", new ChangeRoomEvent(selectedRoom));
+      if (!silent) {
+        appendMessage(`room changed to ${selectedRoom}`, "system");
+      }
+    }
+
+    function sendMessage(evt) {
+      evt.preventDefault();
+      const input = qs("message-input");
+      const message = input.value.trim();
+      if (!message) {
+        return;
+      }
+      sendEvent("send_message", new SendMessageEvent(message, currentUser ? currentUser.user_name : ""));
+      input.value = "";
+    }
+
+    function activateTab(name) {
+      qs("login-tab").classList.toggle("active", name === "login");
+      qs("signup-tab").classList.toggle("active", name === "signup");
+      qs("login-form").classList.toggle("active", name === "login");
+      qs("signup-form").classList.toggle("active", name === "signup");
+    }
+
+    window.onload = function () {
+      qs("login-tab").onclick = () => activateTab("login");
+      qs("signup-tab").onclick = () => activateTab("signup");
+      qs("login-form").onsubmit = login;
+      qs("signup-form").onsubmit = signup;
+      qs("room-form").onsubmit = changeRoom;
+      qs("message-form").onsubmit = sendMessage;
+      qs("refresh-button").onclick = () => refreshAccessToken().catch((err) => appendMessage(err.message, "error"));
+      qs("reconnect-button").onclick = () => connectWebSocket();
+      qs("logout-button").onclick = revokeAndLogout;
+      setInterval(updateTokenStatus, 1000);
+    };
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      width: 100vw;
+      min-height: 100vh;
+      margin: 0;
+      overflow: hidden;
+      background: #0b0f0d;
+      color: #d8ffe0;
+      font-family: "Share Tech Mono", "IBM Plex Mono", "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+      font-size: 17px;
+      text-shadow: 0 0 8px rgba(119, 255, 151, 0.22);
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at center, transparent 45%, rgba(0, 0, 0, 0.42) 100%),
+        linear-gradient(rgba(255, 255, 255, 0.025) 50%, rgba(0, 0, 0, 0.08) 50%);
+      background-size: 100% 100%, 100% 4px;
+      z-index: 4;
+      mix-blend-mode: screen;
+    }
+
+    .crt-overlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 5;
+      background:
+        linear-gradient(90deg, rgba(255, 0, 0, 0.025), rgba(0, 255, 75, 0.018), rgba(0, 120, 255, 0.025)),
+        repeating-linear-gradient(0deg, rgba(216, 255, 224, 0.035) 0, rgba(216, 255, 224, 0.035) 1px, transparent 1px, transparent 6px);
+      opacity: 0.62;
+    }
+
+    button,
+    input {
+      font: inherit;
+    }
+
+    .shell {
+      width: 100vw;
+      height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: clamp(12px, 2vw, 28px);
+      background:
+        radial-gradient(circle at 50% -20%, rgba(57, 211, 109, 0.12), transparent 38%),
+        linear-gradient(rgba(28, 255, 104, 0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(28, 255, 104, 0.04) 1px, transparent 1px),
+        #0b0f0d;
+      background-size: auto, 22px 22px, 22px 22px, auto;
+    }
+
+    .terminal {
+      position: relative;
+      width: min(1480px, 100%);
+      border: 1px solid #2c6f43;
+      background:
+        linear-gradient(180deg, rgba(16, 37, 23, 0.82), rgba(5, 12, 8, 0.96)),
+        rgba(5, 12, 8, 0.94);
+      box-shadow:
+        inset 0 0 38px rgba(57, 211, 109, 0.08),
+        0 0 0 1px #07150c,
+        0 0 34px rgba(57, 211, 109, 0.13),
+        0 24px 80px rgba(0, 0, 0, 0.58);
+    }
+
+    .terminal::before {
+      content: "MUSAK://LOCAL-TERM";
+      position: absolute;
+      top: -11px;
+      left: 18px;
+      padding: 0 8px;
+      background: #0b0f0d;
+      color: #72c989;
+      font-size: 12px;
+    }
+
+    .auth-view {
+      max-width: 520px;
+      padding: 22px;
+    }
+
+    .chat-view {
+      height: calc(100vh - clamp(24px, 4vw, 56px));
+      min-height: 640px;
+      padding: clamp(16px, 2vw, 26px);
+      display: grid;
+      grid-template-rows: auto 1fr;
+    }
+
+    .hidden {
+      display: none;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      border-bottom: 1px solid #214d31;
+      padding-bottom: 18px;
+      margin-bottom: 18px;
+    }
+
+    h1 {
+      margin: 4px 0 0;
+      font-size: clamp(34px, 5.4vw, 76px);
+      font-weight: 400;
+      letter-spacing: 0;
+      color: #f0fff4;
+      line-height: 0.95;
+      text-shadow: 0 0 18px rgba(158, 255, 182, 0.34);
+    }
+
+    .eyebrow,
+    label span,
+    .token-box span {
+      display: block;
+      margin-bottom: 8px;
+      color: #72c989;
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0;
+    }
+
+    .status-row,
+    .tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .status-pill {
+      min-height: 32px;
+      border: 1px solid #2c6f43;
+      padding: 8px 12px;
+      color: #9effb6;
+      background: #09170d;
+      white-space: nowrap;
+      box-shadow: inset 0 0 14px rgba(57, 211, 109, 0.07);
+    }
+
+    .tabs {
+      margin-bottom: 14px;
+    }
+
+    .tab,
+    button {
+      border: 1px solid #2c6f43;
+      color: #d8ffe0;
+      background: #102017;
+      padding: 11px 13px;
+      cursor: pointer;
+      text-transform: lowercase;
+      box-shadow: inset 0 0 18px rgba(57, 211, 109, 0.04);
+    }
+
+    .tab.active,
+    button:hover,
+    .primary {
+      background: #39d36d;
+      color: #061009;
+      border-color: #64f28e;
+      text-shadow: none;
+    }
+
+    .danger {
+      border-color: #8d3a3a;
+      color: #ffd2d2;
+      background: #2a1010;
+    }
+
+    .panel {
+      display: none;
+      grid-template-columns: 1fr;
+      gap: 12px;
+    }
+
+    .panel.active {
+      display: grid;
+    }
+
+    label {
+      display: block;
+    }
+
+    input {
+      width: 100%;
+      min-height: 42px;
+      border: 1px solid #2c6f43;
+      background: #07120b;
+      color: #f0fff4;
+      padding: 10px;
+      outline: none;
+    }
+
+    input:focus {
+      border-color: #64f28e;
+      box-shadow: 0 0 0 2px rgba(57, 211, 109, 0.2);
+    }
+
+    input::placeholder {
+      color: rgba(216, 255, 224, 0.38);
+    }
+
+    .log {
+      min-height: 58px;
+      margin: 16px 0 0;
+      border: 1px solid #214d31;
+      padding: 12px;
+      color: #9effb6;
+      background: #07120b;
+      white-space: pre-wrap;
+    }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(240px, 320px) 1fr;
+      gap: 16px;
+      min-height: 0;
+    }
+
+    .sidebar,
+    .chat-panel,
+    .token-box {
+      border: 1px solid #214d31;
+      background:
+        linear-gradient(rgba(57, 211, 109, 0.035), rgba(57, 211, 109, 0)),
+        #07120b;
+      box-shadow: inset 0 0 30px rgba(57, 211, 109, 0.035);
+    }
+
+    .sidebar {
+      padding: 14px;
+      display: grid;
+      align-content: start;
+      gap: 16px;
+    }
+
+    .sidebar form,
+    .token-box {
+      display: grid;
+      gap: 10px;
+    }
+
+    .token-box {
+      padding: 12px;
+    }
+
+    .token-box strong {
+      color: #f0fff4;
+      font-weight: 500;
+    }
+
+    .chat-panel {
+      min-width: 0;
+      display: grid;
+      grid-template-rows: 1fr auto;
+    }
+
+    .messages {
+      min-height: 0;
+      overflow: auto;
+      padding: 18px;
+    }
+
+    .message {
+      border-bottom: 1px solid rgba(44, 111, 67, 0.45);
+      padding: 10px 0;
+      color: #d8ffe0;
+      overflow-wrap: anywhere;
+      font-size: clamp(16px, 1.4vw, 20px);
+    }
+
+    .message.system {
+      color: #72c989;
+    }
+
+    .message.error {
+      color: #ff9a9a;
+    }
+
+    .composer {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 10px;
+      border-top: 1px solid #214d31;
+      padding: 12px;
+    }
+
+    @media (max-width: 780px) {
+      .shell {
+        padding: 10px;
+        overflow: auto;
+        height: auto;
+        min-height: 100vh;
+      }
+
+      .topbar,
+      .workspace,
+      .composer {
+        grid-template-columns: 1fr;
+      }
+
+      .topbar {
+        display: grid;
+      }
+
+      .chat-view {
+        height: auto;
+        min-height: calc(100vh - 20px);
+      }
+    }
+  </style>
 </body>
 
 </html>

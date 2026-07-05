@@ -44,7 +44,7 @@ func setupAPI(db *sql.DB) {
 	dbQueries := database.New(db)
 
 	// Create a Manager instance used to handle WebSocket Connections
-	manager := serviceexecutor.NewManager(dbQueries, os.Getenv("JWT_TOKEN"))
+	manager := serviceexecutor.NewManager(dbQueries, os.Getenv("JWT_SECRET"))
 
 	// Serve the ./frontend directory at Route /
 	http.Handle("/", http.FileServer(http.Dir("./testFrontEnd")))
