@@ -2,16 +2,29 @@
 // versions:
 //   sqlc v1.31.1
 
-package database
+package sqlDB
 
 import (
 	"database/sql"
+	"time"
+
+	"github.com/google/uuid"
 )
 
+type RefreshToken struct {
+	Token     string
+	UserID    uuid.UUID
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	ExpiresAt time.Time
+	RevokedAt sql.NullTime
+}
+
 type User struct {
-	Userid    int32
-	Username  string
-	Email     string
-	Createdat sql.NullTime
-	Updatedat sql.NullTime
+	UserID       uuid.UUID
+	UserName     string
+	Email        string
+	PasswordHash string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }

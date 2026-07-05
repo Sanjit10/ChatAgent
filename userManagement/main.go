@@ -26,10 +26,10 @@ func setupAPIs(db *sql.DB, rdb *redisdb.RedisConn) (*http.ServeMux, *http.ServeM
 	}
 
 	publicMux := http.NewServeMux()
-	publicMux.HandleFunc("/login", app.LoginHandler)
+	publicMux.HandleFunc("POST /login", app.LoginHandler)
 
 	privateMux := http.NewServeMux()
-	privateMux.HandleFunc("/health", handlerReadiness)
+	privateMux.HandleFunc("GET /health", handlerReadiness)
 
 	return publicMux, privateMux
 }

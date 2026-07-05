@@ -3,32 +3,53 @@
 //   sqlc v1.31.1
 // source: user.sql
 
-package database
+package sqlDB
 
 import (
 	"context"
 )
 
 const createUser = `-- name: CreateUser :one
-INSERT INTO users (username, email, createdat, updatedat)
-VALUES ($1, $2, NOW(), NOW())
-RETURNING userid, username, email, createdat, updatedat
+INSERT INTO Users (user_name, email, password_hash, user_id, created_at, updated_at)
+VALUES ($1, $2, $3, gen_random_uuid(), NOW(), NOW())
+RETURNING user_id, user_name, email, password_hash, created_at, updated_at
 `
 
 type CreateUserParams struct {
-	Username string
-	Email    string
+	UserName     string
+	Email        string
+	PasswordHash string
 }
 
 func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, error) {
-	row := q.db.QueryRowContext(ctx, createUser, arg.Username, arg.Email)
+	row := q.db.QueryRowContext(ctx, createUser, arg.UserName, arg.Email, arg.PasswordHash)
 	var i User
 	err := row.Scan(
-		&i.Userid,
-		&i.Username,
+		&i.UserID,
+		&i.UserName,
 		&i.Email,
-		&i.Createdat,
-		&i.Updatedat,
+		&i.PasswordHash,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getUserByEmail = `-- name: GetUserByEmail :one
+SELECT user_id, user_name, email, password_hash, created_at, updated_at FROM Users
+WHERE email = $1
+`
+
+func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error) {
+	row := q.db.QueryRowContext(ctx, getUserByEmail, email)
+	var i User
+	err := row.Scan(
+		&i.UserID,
+		&i.UserName,
+		&i.Email,
+		&i.PasswordHash,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }

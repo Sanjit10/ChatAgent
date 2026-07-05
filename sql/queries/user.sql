@@ -1,5 +1,8 @@
 -- name: CreateUser :one
-INSERT INTO users (username, email, createdat, updatedat)
-VALUES ($1, $2, NOW(), NOW())
+INSERT INTO Users (user_name, email, password_hash, user_id, created_at, updated_at)
+VALUES ($1, $2, $3, gen_random_uuid(), NOW(), NOW())
 RETURNING *;
 
+-- name: GetUserByEmail :one
+SELECT * FROM Users
+WHERE email = $1;

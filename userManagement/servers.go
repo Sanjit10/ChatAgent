@@ -37,7 +37,6 @@ func runServers(
 
 	//New context
 	ctx, cancel := context.WithCancel(bctx)
-	defer cancel()
 
 	// Serve publicAPI
 	publicServer := &http.Server{
@@ -85,6 +84,7 @@ func runServers(
 	go privateServerConfig.shutDownServer(bctx)
 
 	<-errChan
+	cancel()
 	wg.Wait()
 	close(errChan)
 }
