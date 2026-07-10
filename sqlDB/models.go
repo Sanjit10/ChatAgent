@@ -11,6 +11,26 @@ import (
 	"github.com/google/uuid"
 )
 
+type Channel struct {
+	ChannelID   uuid.UUID
+	ChannelName string
+}
+
+type ChannelMembership struct {
+	ChannelID       uuid.UUID
+	UserID          uuid.UUID
+	JoinedAt        time.Time
+	LastConnectedAt time.Time
+}
+
+type Message struct {
+	MessageID int32
+	ChannelID uuid.UUID
+	UserID    uuid.NullUUID
+	Content   string
+	SentAt    time.Time
+}
+
 type RefreshToken struct {
 	Token     string
 	UserID    uuid.UUID
@@ -18,6 +38,11 @@ type RefreshToken struct {
 	UpdatedAt time.Time
 	ExpiresAt time.Time
 	RevokedAt sql.NullTime
+}
+
+type UndeliveredMessage struct {
+	MessageID int32
+	UserID    uuid.UUID
 }
 
 type User struct {
