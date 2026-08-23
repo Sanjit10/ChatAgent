@@ -28,7 +28,7 @@ func main() {
 	// setup RabbitMQ
 	conn, err := amqp.Dial(appConfig.RabbitURL)
 	if err != nil {
-		log.Fatal("Couldn't connect to MessageQueue")
+		log.Fatalf("Couldn't connect to RabbitMQ: %v", err)
 	}
 	defer conn.Close()
 

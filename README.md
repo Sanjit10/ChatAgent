@@ -34,7 +34,16 @@ scripts/                  Local process orchestration
 - Go
 - Docker
 - An externally managed PostgreSQL instance matching `MUSAK_DB_URL` in `.env`
-- TLS files at `secrets/server.crt` and `secrets/server.key`
+- A local development TLS certificate (generate it below)
+
+Generate a certificate for `localhost` and trust its development CA in Chromium/Chrome:
+
+```bash
+./scripts/generate-dev-cert.sh --trust
+```
+
+Restart the browser after first trusting the CA. Generated keys and certificates stay ignored under
+`secrets/`. Firefox uses its own certificate store and may require importing `secrets/dev-ca.crt`.
 
 RabbitMQ and the Go processes are managed together:
 

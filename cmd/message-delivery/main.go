@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"log"
+	"os/signal"
+	"syscall"
 
 	"github.com/Sanjit10/ChatServer/internal/config"
 	delivery "github.com/Sanjit10/ChatServer/internal/delivery"
@@ -27,13 +29,16 @@ func main() {
 	// setup rabbitMQ
 	conn, err := rabbitmq.NewConnection(appConfig.RabbitURL)
 	if err != nil {
-		log.Fatal("Couldn't connect to rabbitmq")
+		log.Fatalf("Couldn't connect to RabbitMQ: %v", err)
 	}
 	defer conn.Close()
 
-	ctx := context.Background()
-	err = delivery.ProcessReceivedMsg(conn, db, ctx)
-	if err != nil {
-		log.Fatal("Couldn't proces received message")
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	if err := delivery.ProcessReceivedMsg(conn, db, ctx); err != nil {
+		log.Fatalf("Couldn't start message consumer: %v", err)
 	}
+
+	<-ctx.Done()
 }
