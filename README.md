@@ -75,6 +75,15 @@ RabbitMQ's management UI is available at <http://localhost:15672>.
 ./scripts/rabbitmq.sh down
 ```
 
+New RabbitMQ containers store broker state in the named Docker volume
+`chat_rabbitmq_data`, so a normal `down`/`up` preserves topology, queues, and messages.
+To intentionally delete all local broker state and recreate RabbitMQ:
+
+```bash
+./scripts/rabbitmq.sh reset
+# Non-interactive use requires: ./scripts/rabbitmq.sh reset --force
+```
+
 ## Database code generation
 
 The sqlc configuration reads from `db/` and writes generated Go code to `internal/store/`:
