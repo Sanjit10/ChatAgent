@@ -20,7 +20,7 @@ This server is a CV capstone and learning project. The primary goals are:
 | `wsManagement` | Holds WebSocket connections from clients. Verifies JWTs **locally** (shared secret, no callback to userManagement) on connect. Publishes sent messages to RabbitMQ; consumes the fan-out exchange to deliver to its own locally-connected clients | Separate process |
 | `msgDelivery` | Consumes inbound messages from RabbitMQ, persists them, builds the offline-delivery backlog, and fans the message back out for live delivery | Separate process |
 | Postgres | Durable storage: users, refresh tokens, channels, channel membership, messages, undelivered-message backlog | External |
-| Redis | Client wrapper exists (`redisDB/`) but is **not currently used** by any service | External, idle |
+| Redis | Client adapter exists (`internal/platform/redis/`) but is **not currently used** by any service | External, idle |
 | RabbitMQ | All inter-service communication. Three exchanges — see Topology below | External |
 
 **Channels** are a real DB entity (`channel_id`, unique `channel_name`) — not an in-process lookup.
@@ -191,9 +191,10 @@ matches its own local clients, delivers
 
 ## Infrastructure (local dev)
 
-RabbitMQ runs via `rabbitMQ/rabbit.sh` (Docker container `chat_rabbitmq`, management UI on `:15672`).
-Postgres and Redis run separately (see `.env` for connection strings). Each Go service
-(`userManagement`, `wsManagement`, `msgDelivery`) is its own binary/process.
+RabbitMQ and all three Go processes run via `scripts/chatserver.sh` (`up`, `down`, `status`,
+and `logs`). RabbitMQ uses Docker container `chat_rabbitmq`; its management UI is on `:15672`.
+Postgres remains externally managed, and Redis is not started because it is unused. The process
+entry points are `cmd/user-management`, `cmd/ws-management`, and `cmd/message-delivery`.
 
 ---
 
