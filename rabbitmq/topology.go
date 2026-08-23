@@ -21,6 +21,10 @@ func DeclareTopology(conn *amqp.Connection) error {
 		return err
 	}
 
+	if err := declareMessageDirectTopology(channel); err != nil {
+		return err
+	}
+
 	return nil
 }
 
@@ -73,28 +77,20 @@ func declareMessageTopicTopology(channel *amqp.Channel) error {
 	); err != nil {
 		return fmt.Errorf("declare message topic exchange %q: %w", MessageTopicExchangeName, err)
 	}
+	return nil
+}
 
-	if _, err := channel.QueueDeclare(
-		MessageTopicQueueName,
+func declareMessageDirectTopology(channel *amqp.Channel) error {
+	if err := channel.ExchangeDeclare(
+		MessageDirectExchangeName,
+		"direct",
 		true,
 		false,
 		false,
 		false,
-		amqp.Table{
-			"x-dead-letter-exchange": DeadLetterExchangeName,
-		},
-	); err != nil {
-		return fmt.Errorf("declare message topic queue %q: %w", MessageTopicQueueName, err)
-	}
-
-	if err := channel.QueueBind(
-		MessageTopicQueueName,
-		MessageTopicBindingKey,
-		MessageTopicExchangeName,
-		false,
 		nil,
 	); err != nil {
-		return fmt.Errorf("bind message topic queue %q: %w", MessageTopicQueueName, err)
+		return fmt.Errorf("declare message direct exchange %q: %w", MessageDirectExchangeName, err)
 	}
 
 	return nil

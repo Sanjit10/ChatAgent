@@ -7,6 +7,8 @@ package sqlDB
 
 import (
 	"context"
+
+	"github.com/google/uuid"
 )
 
 const createChannel = `-- name: CreateChannel :one
@@ -17,6 +19,31 @@ RETURNING channel_id, channel_name
 
 func (q *Queries) CreateChannel(ctx context.Context, channelName string) (Channel, error) {
 	row := q.db.QueryRowContext(ctx, createChannel, channelName)
+	var i Channel
+	err := row.Scan(&i.ChannelID, &i.ChannelName)
+	return i, err
+}
+
+const getChannelByID = `-- name: GetChannelByID :one
+SELECT channel_id, channel_name FROM Channels
+WHERE channel_id = $1
+`
+
+// Select all rows from 'Channels'
+func (q *Queries) GetChannelByID(ctx context.Context, channelID uuid.UUID) (Channel, error) {
+	row := q.db.QueryRowContext(ctx, getChannelByID, channelID)
+	var i Channel
+	err := row.Scan(&i.ChannelID, &i.ChannelName)
+	return i, err
+}
+
+const getChannelByName = `-- name: GetChannelByName :one
+SELECT channel_id, channel_name FROM Channels
+WHERE channel_name = $1
+`
+
+func (q *Queries) GetChannelByName(ctx context.Context, channelName string) (Channel, error) {
+	row := q.db.QueryRowContext(ctx, getChannelByName, channelName)
 	var i Channel
 	err := row.Scan(&i.ChannelID, &i.ChannelName)
 	return i, err

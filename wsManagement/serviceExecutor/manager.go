@@ -7,8 +7,10 @@ import (
 	"sync"
 
 	"github.com/Sanjit10/ChatServer/internal/token"
+	"github.com/Sanjit10/ChatServer/rabbitmq"
 	database "github.com/Sanjit10/ChatServer/sqlDB"
 	"github.com/gorilla/websocket"
+	amqp "github.com/rabbitmq/amqp091-go"
 )
 
 var (
@@ -46,15 +48,17 @@ type Manager struct {
 	handlers  map[string]EventHandler
 	dbQ       *database.Queries
 	jwtSecret string
+	mQconn    *amqp.Connection
 }
 
 // NewManager is used to initalize all the values inside the manager
-func NewManager(dbQ *database.Queries, jwtSecret string) *Manager {
+func NewManager(dbQ *database.Queries, jwtSecret string, conn *amqp.Connection) *Manager {
 	m := &Manager{
 		clients:   make(ClientList),
 		handlers:  make(map[string]EventHandler),
 		dbQ:       dbQ,
 		jwtSecret: jwtSecret,
+		mQconn:    conn,
 	}
 	m.setupEventHandlers()
 	return m
@@ -143,4 +147,16 @@ func (m *Manager) removeClient(client *Client) {
 		// remove
 		delete(m.clients, client)
 	}
+}
+
+//setUp message Queue consumers
+func (m *Manager) StartFanoutConsumer() error {
+	rabbitmq.Subscribe(
+		m.mQconn,
+		rabbitmq.MessageTopicExchangeName,
+		"",
+		rabbitmq.MessageTopicBindingKey,
+		rabbitmq.QueueTypeTransient,
+		true,
+	)
 }
