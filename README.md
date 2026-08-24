@@ -33,8 +33,29 @@ scripts/                  Local process orchestration
 
 - Go
 - Docker
+- [golangci-lint](https://golangci-lint.run/docs/welcome/install/) v2.13.1
+- [pre-commit](https://pre-commit.com/#install)
 - An externally managed PostgreSQL instance matching `MUSAK_DB_URL` in `.env`
 - A local development TLS certificate (generate it below)
+
+Install the repository's Git hook after cloning:
+
+```bash
+make hooks
+```
+
+The hook checks whitespace and YAML, verifies `go mod tidy`, formats Go code, and runs the
+standard golangci-lint suite. Run the same checks across the whole repository at any time:
+
+```bash
+make pre-commit
+```
+
+For the Go checks without pre-commit:
+
+```bash
+make check
+```
 
 Generate a certificate for `localhost` and trust its development CA in Chromium/Chrome:
 

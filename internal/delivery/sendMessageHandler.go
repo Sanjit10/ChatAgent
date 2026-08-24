@@ -70,19 +70,21 @@ func (eventManager *EventManager) PersistMessage(msg SendMessageEvent) error {
 func (eventManager *EventManager) FanOutMessage(msg SendMessageEvent) error {
 	ch, err := eventManager.amqpConn.Channel()
 	if err != nil {
-		return fmt.Errorf("Couldn't bind a channel to conneciton.Details\n%w", err)
+		return fmt.Errorf("open RabbitMQ channel: %w", err)
 	}
-	defer ch.Close()
+	defer func() {
+		_ = ch.Close()
+	}()
 
 	err = rabbitmq.PublishJSONWithContext(
 		eventManager.ctx,
 		ch,
-		rabbitmq.MessageTopicExchangeName,
-		rabbitmq.MessageTopicBindingKey,
+		rabbitmq.MessageFanoutExchangeName,
+		rabbitmq.MessageFanoutBindingKey,
 		msg,
 	)
 	if err != nil {
-		return fmt.Errorf("Couldn,t publish message via messageQueue.Details\n%w", err)
+		return fmt.Errorf("publish fan-out message: %w", err)
 	}
 	return nil
 }

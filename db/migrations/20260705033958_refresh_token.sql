@@ -3,7 +3,7 @@
 CREATE TABLE refresh_token (
     token TEXT PRIMARY KEY,
     user_id UUID NOT NULL,
-    
+
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     expires_at TIMESTAMP NOT NULL,

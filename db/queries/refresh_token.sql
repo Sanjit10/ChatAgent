@@ -11,6 +11,6 @@ RETURNING *;
 
 -- name: GetRefreshToken :one
 -- Select all rows from 'refresh_token'
-SELECT * 
+SELECT *
 FROM refresh_token
 WHERE token=$1;

@@ -27,11 +27,7 @@ func (h *Handler) SignUpHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user, err := h.auth.SignUp(r.Context(), SignUpInput{
-		UserName: params.UserName,
-		Email:    params.Email,
-		Password: params.Password,
-	})
+	user, err := h.auth.SignUp(r.Context(), SignUpInput(params))
 	if err != nil {
 		httpjson.WriteError(w, http.StatusInternalServerError, "Error creating user.", err)
 		return

@@ -21,7 +21,9 @@ func (config *ServerConfig) shutDownServer(bctx context.Context) {
 	<-config.ctx.Done()
 	shutdownCtx, cancelCtx := context.WithTimeout(bctx, 5*time.Second)
 	defer cancelCtx()
-	config.server.Shutdown(shutdownCtx)
+	if err := config.server.Shutdown(shutdownCtx); err != nil {
+		log.Printf("shut down server: %v", err)
+	}
 }
 
 func runServers(

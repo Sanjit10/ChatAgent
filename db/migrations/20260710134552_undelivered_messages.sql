@@ -8,7 +8,7 @@ CREATE TABLE undelivered_messages (
     FOREIGN KEY (user_id)
     REFERENCES Users(user_id)
     ON DELETE CASCADE,
-    
+
     CONSTRAINT fk_undelivered_messages_message
     FOREIGN KEY (message_id)
     REFERENCES Messages(message_id)

@@ -29,10 +29,7 @@ func (h *Handler) LoginHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result, err := h.auth.Login(r.Context(), LoginInput{
-		Email:    params.Email,
-		Password: params.Password,
-	})
+	result, err := h.auth.Login(r.Context(), LoginInput(params))
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrUserNotFound):

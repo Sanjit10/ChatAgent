@@ -23,14 +23,18 @@ func main() {
 	if err != nil {
 		log.Fatal("Couldn't load the database.")
 	}
-	defer db.Close()
+	defer func() {
+		_ = db.Close()
+	}()
 
 	// setup RabbitMQ
 	conn, err := amqp.Dial(appConfig.RabbitURL)
 	if err != nil {
 		log.Fatalf("Couldn't connect to RabbitMQ: %v", err)
 	}
-	defer conn.Close()
+	defer func() {
+		_ = conn.Close()
+	}()
 
 	setupAPI(db, conn, appConfig.JWTSecret, appConfig.WebRoot)
 

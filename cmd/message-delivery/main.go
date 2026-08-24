@@ -24,14 +24,18 @@ func main() {
 	if err != nil {
 		log.Fatal("Couldn't connect to db")
 	}
-	defer db.Close()
+	defer func() {
+		_ = db.Close()
+	}()
 
 	// setup rabbitMQ
 	conn, err := rabbitmq.NewConnection(appConfig.RabbitURL)
 	if err != nil {
 		log.Fatalf("Couldn't connect to RabbitMQ: %v", err)
 	}
-	defer conn.Close()
+	defer func() {
+		_ = conn.Close()
+	}()
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
