@@ -10,7 +10,7 @@ CREATE TABLE channel_membership (
     FOREIGN KEY (user_id)
     REFERENCES Users(user_id)
     ON DELETE CASCADE,
-    
+
     CONSTRAINT fk_channel_membership_channels
     FOREIGN KEY (channel_id)
     REFERENCES Channels(channel_id)

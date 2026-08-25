@@ -40,7 +40,7 @@ func (q *Queries) CreateRefreshToken(ctx context.Context, arg CreateRefreshToken
 }
 
 const getRefreshToken = `-- name: GetRefreshToken :one
-SELECT token, user_id, created_at, updated_at, expires_at, revoked_at 
+SELECT token, user_id, created_at, updated_at, expires_at, revoked_at
 FROM refresh_token
 WHERE token=$1
 `

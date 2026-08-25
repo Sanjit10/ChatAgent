@@ -16,7 +16,7 @@ func NewConnection(connectionURL string) (*amqp.Connection, error) {
 		return nil, err
 	}
 
-	if err := DeclareTopology(conn); err != nil {
+	if err := DeclareStaticTopology(conn); err != nil {
 		_ = conn.Close()
 		return nil, err
 	}

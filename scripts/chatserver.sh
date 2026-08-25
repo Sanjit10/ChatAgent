@@ -27,8 +27,8 @@ is_running() {
 wait_for_rabbitmq() {
     echo "Waiting for RabbitMQ..."
     for _ in {1..30}; do
-        if docker exec chat_rabbitmq rabbitmq-diagnostics -q ping >/dev/null 2>&1 \
-            && docker exec chat_rabbitmq rabbitmq-diagnostics -q listeners 2>/dev/null \
+        if docker exec --user rabbitmq chat_rabbitmq rabbitmq-diagnostics -q ping >/dev/null 2>&1 \
+            && docker exec --user rabbitmq chat_rabbitmq rabbitmq-diagnostics -q listeners 2>/dev/null \
                 | grep -q 'port: 5672'; then
             return 0
         fi

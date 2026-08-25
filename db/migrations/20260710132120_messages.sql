@@ -11,7 +11,7 @@ CREATE TABLE Messages (
     FOREIGN KEY (user_id)
     REFERENCES Users(user_id)
     ON DELETE SET NULL,
-    
+
     CONSTRAINT fk_message_channels
     FOREIGN KEY (channel_id)
     REFERENCES Channels(channel_id)

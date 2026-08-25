@@ -24,8 +24,7 @@ func ProcessReceivedMsg(conn *amqp.Connection, db *sql.DB, ctx context.Context) 
 		rabbitmq.MessageDirectExchangeName,
 		rabbitmq.MessageDirectQueueName,
 		rabbitmq.MessageDirectBindingKey,
-		rabbitmq.QueueTypeTransient,
-		false,
+		rabbitmq.QueueTypeDurable,
 		eventManager.eventRouteHandler,
 	)
 }

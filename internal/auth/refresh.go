@@ -35,7 +35,5 @@ func (h *Handler) RefreshHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	httpjson.WriteJSON(w, http.StatusOK, response{
-		AccessToken: refreshResult.AccessToken,
-	})
+	httpjson.WriteJSON(w, http.StatusOK, response(refreshResult))
 }

@@ -36,7 +36,7 @@ start_rabbitmq() {
             --name "$CONTAINER_NAME" \
             --hostname "$CONTAINER_HOSTNAME" \
             --volume "$DATA_VOLUME:/var/lib/rabbitmq" \
-            --health-cmd "rabbitmq-diagnostics -q ping" \
+            --health-cmd "gosu rabbitmq rabbitmq-diagnostics -q ping" \
             --health-interval 5s \
             --health-timeout 5s \
             --health-retries 12 \

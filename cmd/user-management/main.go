@@ -46,7 +46,9 @@ func withCORS(next http.Handler) http.Handler {
 func handlerReadiness(w http.ResponseWriter, r *http.Request) {
 	w.Header().Add("Content-Type", "text/plain; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
-	w.Write([]byte(http.StatusText(http.StatusOK)))
+	if _, err := w.Write([]byte(http.StatusText(http.StatusOK))); err != nil {
+		log.Printf("write readiness response: %v", err)
+	}
 }
 
 func main() {
@@ -60,7 +62,9 @@ func main() {
 	if err != nil {
 		log.Fatal("Couldn't connect to db")
 	}
-	defer db.Close()
+	defer func() {
+		_ = db.Close()
+	}()
 
 	// setupRoutes
 	publicMux, privateMux := setupAPIs(db, appConfig.JWTSecret)

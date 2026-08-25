@@ -7,6 +7,7 @@ import (
 
 	"github.com/Sanjit10/ChatServer/internal/config"
 	gateway "github.com/Sanjit10/ChatServer/internal/gateway"
+	"github.com/Sanjit10/ChatServer/internal/platform/rabbitmq"
 	database "github.com/Sanjit10/ChatServer/internal/store"
 	_ "github.com/lib/pq"
 	amqp "github.com/rabbitmq/amqp091-go"
@@ -23,14 +24,18 @@ func main() {
 	if err != nil {
 		log.Fatal("Couldn't load the database.")
 	}
-	defer db.Close()
+	defer func() {
+		_ = db.Close()
+	}()
 
-	// setup RabbitMQ
-	conn, err := amqp.Dial(appConfig.RabbitURL)
+	// setup rabbitMQ
+	conn, err := rabbitmq.NewConnection(appConfig.RabbitURL)
 	if err != nil {
 		log.Fatalf("Couldn't connect to RabbitMQ: %v", err)
 	}
-	defer conn.Close()
+	defer func() {
+		_ = conn.Close()
+	}()
 
 	setupAPI(db, conn, appConfig.JWTSecret, appConfig.WebRoot)
 

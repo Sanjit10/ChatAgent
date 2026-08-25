@@ -7,38 +7,44 @@ import (
 )
 
 func DeclareAndBind(
-	conn *amqp.Connection,
+	channel *amqp.Channel,
 	exchange,
 	queueName,
 	key string,
 	queueType SimpleQueueType,
-	exclusive bool,
-) (*amqp.Channel, amqp.Queue, error) {
-	channel, err := conn.Channel()
-	if err != nil {
-		return nil, amqp.Queue{}, err
-	}
+) (amqp.Queue, error) {
 
 	durable := queueType == QueueTypeDurable
 	queue, err := channel.QueueDeclare(
 		queueName,
 		durable,
 		!durable,
-		exclusive,
+		!durable,
 		false,
 		amqp.Table{
 			"x-dead-letter-exchange": DeadLetterExchangeName,
 		},
 	)
 	if err != nil {
-		_ = channel.Close()
-		return nil, amqp.Queue{}, fmt.Errorf("declare queue %q: %w", queueName, err)
+		return amqp.Queue{}, fmt.Errorf("declare queue %q: %w", queueName, err)
 	}
-
 	if err := channel.QueueBind(queue.Name, key, exchange, false, nil); err != nil {
-		_ = channel.Close()
-		return nil, amqp.Queue{}, fmt.Errorf("bind queue %q to exchange %q: %w", queue.Name, exchange, err)
+		return amqp.Queue{}, fmt.Errorf("bind queue %q to exchange %q: %w", queue.Name, exchange, err)
 	}
 
-	return channel, queue, nil
+	return queue, nil
+}
+
+func DeclareAndBindTransient(
+	channel *amqp.Channel,
+	exchange,
+	key string,
+) (amqp.Queue, error) {
+	return DeclareAndBind(
+		channel,
+		exchange,
+		"",
+		key,
+		QueueTypeTransient,
+	)
 }

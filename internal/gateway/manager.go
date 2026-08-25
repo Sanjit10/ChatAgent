@@ -24,7 +24,7 @@ var (
 )
 
 var (
-	ErrEventNotSupported = errors.New("Unsupported EventType.")
+	ErrEventNotSupported = errors.New("unsupported event type")
 )
 
 func checkOrigin(r *http.Request) bool {
@@ -142,7 +142,9 @@ func (m *Manager) removeClient(client *Client) {
 	// Check if Client exists, then delete it
 	if _, ok := m.clients[client]; ok {
 		// close connection
-		client.connection.Close()
+		if err := client.connection.Close(); err != nil {
+			log.Printf("close client connection: %v", err)
+		}
 		// remove
 		delete(m.clients, client)
 	}
