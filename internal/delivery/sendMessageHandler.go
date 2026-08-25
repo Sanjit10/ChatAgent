@@ -79,8 +79,8 @@ func (eventManager *EventManager) FanOutMessage(msg SendMessageEvent) error {
 	err = rabbitmq.PublishJSONWithContext(
 		eventManager.ctx,
 		ch,
-		rabbitmq.MessageFanoutExchangeName,
-		rabbitmq.MessageFanoutBindingKey,
+		rabbitmq.MessageTopicExchangeName,
+		rabbitmq.MessageTopicBindingKey,
 		msg,
 	)
 	if err != nil {

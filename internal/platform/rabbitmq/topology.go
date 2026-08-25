@@ -15,11 +15,11 @@ func DeclareStaticTopology(conn *amqp.Connection) error {
 		_ = channel.Close()
 	}()
 
-	if err := declareDeadLetterTopology(conn, channel); err != nil {
+	if err := declareDeadLetterTopology(channel); err != nil {
 		return err
 	}
 
-	if err := declareMessageDirectTopology(conn, channel); err != nil {
+	if err := declareMessageDirectTopology(channel); err != nil {
 		return err
 	}
 
@@ -30,7 +30,7 @@ func DeclareStaticTopology(conn *amqp.Connection) error {
 	return nil
 }
 
-func declareDeadLetterTopology(conn *amqp.Connection, channel *amqp.Channel) error {
+func declareDeadLetterTopology(channel *amqp.Channel) error {
 	if err := channel.ExchangeDeclare(
 		DeadLetterExchangeName,
 		"topic",
@@ -42,21 +42,27 @@ func declareDeadLetterTopology(conn *amqp.Connection, channel *amqp.Channel) err
 	); err != nil {
 		return fmt.Errorf("declare dead letter exchange %q: %w", DeadLetterExchangeName, err)
 	}
-	_, _, err := DeclareAndBind(
-		conn,
-		DeadLetterExchangeName,
+
+	durable := true
+	exclusive := false
+	queue, err := channel.QueueDeclare(
 		DeadLetterQueueName,
-		DeadLetterBindingKey,
-		QueueTypeDurable,
+		durable,
+		!durable,
+		exclusive,
 		false,
+		nil,
 	)
 	if err != nil {
-		return fmt.Errorf("bind dead letter queue %q: %w", DeadLetterQueueName, err)
+		return fmt.Errorf("declare queue %q: %w", DeadLetterQueueName, err)
+	}
+	if err := channel.QueueBind(queue.Name, DeadLetterBindingKey, DeadLetterExchangeName, false, nil); err != nil {
+		return fmt.Errorf("bind queue %q to exchange %q: %w", queue.Name, DeadLetterExchangeName, err)
 	}
 	return nil
 }
 
-func declareMessageDirectTopology(conn *amqp.Connection, channel *amqp.Channel) error {
+func declareMessageDirectTopology(channel *amqp.Channel) error {
 	if err := channel.ExchangeDeclare(
 		MessageDirectExchangeName,
 		"direct",
@@ -68,13 +74,12 @@ func declareMessageDirectTopology(conn *amqp.Connection, channel *amqp.Channel) 
 	); err != nil {
 		return fmt.Errorf("declare message direct exchange %q: %w", MessageDirectExchangeName, err)
 	}
-	_, _, err := DeclareAndBind(
-		conn,
+	_, err := DeclareAndBind(
+		channel,
 		MessageDirectExchangeName,
 		MessageDirectQueueName,
 		MessageDirectBindingKey,
 		QueueTypeDurable,
-		false,
 	)
 	if err != nil {
 		return fmt.Errorf("bind message direct queue %q: %w", MessageDirectQueueName, err)
@@ -85,15 +90,15 @@ func declareMessageDirectTopology(conn *amqp.Connection, channel *amqp.Channel) 
 
 func declareMessageFanoutExchange(channel *amqp.Channel) error {
 	if err := channel.ExchangeDeclare(
-		MessageFanoutExchangeName,
-		"fanout",
+		MessageTopicExchangeName,
+		"topic",
 		true,
 		false,
 		false,
 		false,
 		nil,
 	); err != nil {
-		return fmt.Errorf("declare message fanout exchange %q: %w", MessageFanoutExchangeName, err)
+		return fmt.Errorf("declare message fanout exchange %q: %w", MessageTopicExchangeName, err)
 	}
 	return nil
 }

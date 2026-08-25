@@ -14,10 +14,13 @@ func Subscribe[T any](
 	queueName,
 	key string,
 	queueType SimpleQueueType,
-	exclusive bool,
 	handler func(T) AckType,
 ) error {
-	channel, queue, err := DeclareAndBind(conn, exchange, queueName, key, queueType, exclusive)
+	channel, err := conn.Channel()
+	if err != nil {
+		return err
+	}
+	queue, err := DeclareAndBind(channel, exchange, queueName, key, queueType)
 	if err != nil {
 		return err
 	}

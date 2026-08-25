@@ -5,9 +5,8 @@ const (
 	DeadLetterQueueName    = "message_dlq"
 	DeadLetterBindingKey   = "#"
 
-	MessageFanoutExchangeName = "messages"
-	MessageFanoutQueueName    = "messages_queue"
-	MessageFanoutBindingKey   = "messages.*"
+	MessageTopicExchangeName = "messages"
+	MessageTopicBindingKey   = "messages.*"
 
 	MessageDirectExchangeName = "client_messages"
 	MessageDirectQueueName    = "client_messages_queue"
