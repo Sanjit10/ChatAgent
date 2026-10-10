@@ -1,5 +1,7 @@
 # Triage labels
 
+[Issue workflow](README.md) · [GitHub conventions](github.md)
+
 The skills use five canonical triage roles. This table maps those roles to labels in this repository's issue tracker.
 
 | Canonical role | Tracker label | Meaning |

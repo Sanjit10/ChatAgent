@@ -29,6 +29,7 @@ type Message struct {
 	UserID    uuid.NullUUID
 	Content   string
 	SentAt    time.Time
+	EventID   uuid.UUID
 }
 
 type RefreshToken struct {

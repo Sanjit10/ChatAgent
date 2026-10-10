@@ -1,6 +1,6 @@
 module github.com/Sanjit10/ChatServer
 
-go 1.27.0
+go 1.27.2
 
 require (
 	github.com/alexedwards/argon2id v1.0.0

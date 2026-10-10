@@ -1,6 +1,8 @@
-# Domain docs
+# Domain documentation
 
-How engineering skills consume this repository's domain documentation while exploring the codebase.
+[Documentation instructions](README.md)
+
+How agents and engineering skills consume domain documentation while exploring the codebase.
 
 ## Before exploring
 
@@ -12,7 +14,9 @@ If these files do not exist, proceed silently. The `/grill-with-docs` workflow c
 
 ## Layout
 
-This is a single-context repository: it uses one root `CONTEXT.md` and system-wide ADRs under `docs/adr/`.
+This is a single-context repository: when present, root `CONTEXT.md` owns domain language
+and `docs/adr/` owns system-wide decisions. The progressive [architecture tree](../../system-design.md)
+organizes feature documentation; its folders do not introduce separate bounded contexts.
 
 ## Vocabulary
 

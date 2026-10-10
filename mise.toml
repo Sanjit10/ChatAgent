@@ -1,0 +1,10 @@
+[tools]
+go = "1.27.2"
+golangci-lint = "2.14.0"
+pre-commit = "4.6.2"
+sqlc = "1.31.1"
+node = "25.9.0"
+
+[env]
+# Use the pinned Go installation; never download a different toolchain implicitly.
+GOTOOLCHAIN = "local"

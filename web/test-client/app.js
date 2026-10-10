@@ -9,6 +9,8 @@ const state = {
   refreshToken: "",
   currentUser: null,
   connection: null,
+  channelID: null,
+  seenMessageIDs: new Set(),
 };
 
 const elements = {};
@@ -229,6 +231,8 @@ async function revokeAndLogout() {
   state.accessToken = "";
   state.refreshToken = "";
   state.currentUser = null;
+  state.channelID = null;
+  state.seenMessageIDs.clear();
   elements.messages.replaceChildren();
   showAuth();
 
@@ -285,7 +289,7 @@ async function connectWebSocket(hasRetried = false) {
     opened = true;
     setText("connection-status", "ws open");
     appendMessage(`connected as ${state.currentUser.userName}`, "system");
-    changeRoom(null, true);
+    changeRoom();
   });
 
   socket.addEventListener("close", async () => {
@@ -311,6 +315,7 @@ async function connectWebSocket(hasRetried = false) {
   });
 
   socket.addEventListener("message", (event) => {
+    if (state.connection !== socket) return;
     try {
       routeEvent(JSON.parse(event.data));
     } catch {
@@ -322,10 +327,24 @@ async function connectWebSocket(hasRetried = false) {
 function routeEvent(event) {
   switch (event.type) {
     case "new_message": {
-      const sent = new Date(event.payload.sent).toLocaleTimeString();
-      appendMessage(`${sent}  ${event.payload.from}: ${event.payload.message}`);
+      if (state.seenMessageIDs.has(event.payload.message_id)) return;
+      state.seenMessageIDs.add(event.payload.message_id);
+      const sent = new Date(event.payload.sent_at).toLocaleTimeString();
+      appendMessage(`${sent}  ${event.payload.sender_name}: ${event.payload.content}`);
       break;
     }
+    case "room_changed":
+      state.selectedRoom = event.payload.name;
+      state.channelID = event.payload.channel_id;
+      setText("room-label", state.selectedRoom);
+      appendMessage(`joined ${state.selectedRoom}`, "system");
+      break;
+    case "message_accepted":
+      appendMessage(`message accepted: ${event.payload.event_id}`, "system");
+      break;
+    case "error":
+      appendMessage(event.payload.message, "error");
+      break;
     default:
       appendMessage(`unsupported event: ${event.type}`, "error");
   }
@@ -341,14 +360,10 @@ function sendEvent(type, payload) {
   return true;
 }
 
-function changeRoom(event, silent = false) {
+function changeRoom(event) {
   event?.preventDefault();
-  state.selectedRoom = elements["room-input"].value.trim() || config.defaultRoom;
-  setText("room-label", state.selectedRoom);
-
-  if (sendEvent("change_room", { name: state.selectedRoom }) && !silent) {
-    appendMessage(`room changed to ${state.selectedRoom}`, "system");
-  }
+  const name = elements["room-input"].value.trim() || config.defaultRoom;
+  sendEvent("change_room", { name });
 }
 
 function sendMessage(event) {
@@ -356,10 +371,11 @@ function sendMessage(event) {
   const message = elements["message-input"].value.trim();
   if (!message) return;
 
-  const sent = sendEvent("send_message", {
-    message,
-    from: state.currentUser?.userName || "",
-  });
+  if (new TextEncoder().encode(message).length > 4096) {
+    appendMessage("message exceeds 4096 UTF-8 bytes", "error");
+    return;
+  }
+  const sent = sendEvent("send_message", { message });
   if (sent) {
     elements["message-input"].value = "";
     elements["message-input"].focus();

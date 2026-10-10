@@ -1,66 +1,89 @@
 package main
 
 import (
+	"context"
 	"database/sql"
+	"errors"
 	"log"
 	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
 	"github.com/Sanjit10/ChatServer/internal/config"
-	gateway "github.com/Sanjit10/ChatServer/internal/gateway"
+	"github.com/Sanjit10/ChatServer/internal/gateway"
 	"github.com/Sanjit10/ChatServer/internal/platform/rabbitmq"
-	database "github.com/Sanjit10/ChatServer/internal/store"
+	"github.com/Sanjit10/ChatServer/internal/store"
 	_ "github.com/lib/pq"
 	amqp "github.com/rabbitmq/amqp091-go"
 )
 
 func main() {
-	appConfig, err := config.LoadWebSocket()
-	if err != nil {
-		log.Fatal(err)
+	if err := run(); err != nil {
+		log.Print(err)
+		os.Exit(1)
 	}
-
-	// setup DB
-	db, err := sql.Open("postgres", appConfig.DatabaseURL)
-	if err != nil {
-		log.Fatal("Couldn't load the database.")
-	}
-	defer func() {
-		_ = db.Close()
-	}()
-
-	// setup rabbitMQ
-	conn, err := rabbitmq.NewConnection(appConfig.RabbitURL)
-	if err != nil {
-		log.Fatalf("Couldn't connect to RabbitMQ: %v", err)
-	}
-	defer func() {
-		_ = conn.Close()
-	}()
-
-	setupAPI(db, conn, appConfig.JWTSecret, appConfig.WebRoot)
-
-	// Serve web socket
-	err = http.ListenAndServeTLS(
-		appConfig.Addr,
-		appConfig.TLSCertFile,
-		appConfig.TLSKeyFile,
-		nil,
-	)
-	if err != nil {
-		log.Fatal("ListenAndServe: ", err)
-	}
-
 }
 
-// setupAPI will start all Routes and their Handlers
-func setupAPI(db *sql.DB, conn *amqp.Connection, jwtSecret, webRoot string) {
-	// queries
-	dbQueries := database.New(db)
-
-	// Create a Manager instance used to handle WebSocket Connections
-	manager := gateway.NewManager(dbQueries, jwtSecret, conn)
-
-	// Serve the browser test client at Route /
-	http.Handle("/", http.FileServer(http.Dir(webRoot)))
-	http.HandleFunc("/ws", manager.ServeWS)
+func run() (err error) {
+	appConfig, err := config.LoadWebSocket()
+	if err != nil {
+		return err
+	}
+	signalCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	ctx, cancel := context.WithCancel(signalCtx)
+	defer cancel()
+	db, err := sql.Open("postgres", appConfig.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, db.Close()) }()
+	readyCtx, readyCancel := context.WithTimeout(ctx, 5*time.Second)
+	err = db.PingContext(readyCtx)
+	readyCancel()
+	if err != nil {
+		return err
+	}
+	conn, err := rabbitmq.NewConnection(appConfig.RabbitURL)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if closeErr := conn.CloseDeadline(time.Now().Add(5 * time.Second)); !errors.Is(closeErr, amqp.ErrClosed) {
+			err = errors.Join(err, closeErr)
+		}
+	}()
+	manager, err := gateway.NewManager(ctx, store.New(db), appConfig.JWTSecret, conn)
+	if err != nil {
+		return err
+	}
+	mux := http.NewServeMux()
+	mux.Handle("/", http.FileServer(http.Dir(appConfig.WebRoot)))
+	mux.HandleFunc("/ws", manager.ServeWS)
+	server := &http.Server{Addr: appConfig.Addr, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	finished := make(chan error, 2)
+	go func() { finished <- manager.Run() }()
+	go func() {
+		err := server.ListenAndServeTLS(appConfig.TLSCertFile, appConfig.TLSKeyFile)
+		if errors.Is(err, http.ErrServerClosed) {
+			err = nil
+		}
+		finished <- err
+	}()
+	remaining := 2
+	select {
+	case err = <-finished:
+		remaining--
+	case <-ctx.Done():
+	}
+	cancel()
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	err = errors.Join(err, server.Shutdown(shutdownCtx))
+	shutdownCancel()
+	for range remaining {
+		err = errors.Join(err, <-finished)
+	}
+	return errors.Join(err, manager.Close())
 }

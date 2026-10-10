@@ -79,7 +79,7 @@ stop_service() {
 }
 
 up() {
-    command -v go >/dev/null || die "go is not installed"
+    command -v mise >/dev/null || die "mise is not installed (see README.md)"
     command -v docker >/dev/null || die "docker is not installed"
     [[ -f "$ROOT_DIR/.env" ]] || die "$ROOT_DIR/.env is missing"
 
@@ -89,7 +89,7 @@ up() {
 
     echo "Building Go commands..."
     for service in "${SERVICES[@]}"; do
-        (cd "$ROOT_DIR" && go build -o "$BIN_DIR/$service" "./cmd/$service")
+        (cd "$ROOT_DIR" && mise exec -- go build -o "$BIN_DIR/$service" "./cmd/$service")
         start_service "$service"
     done
 

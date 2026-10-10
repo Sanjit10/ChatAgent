@@ -11,20 +11,21 @@ import (
 	"github.com/google/uuid"
 )
 
-const createUndeliveredMessage = `-- name: CreateUndeliveredMessage :one
+const createMessageBacklog = `-- name: CreateMessageBacklog :exec
 INSERT INTO undelivered_messages (message_id, user_id)
-VALUES ($1, $2)
-RETURNING message_id, user_id
+SELECT $1::integer, user_id
+FROM channel_membership
+WHERE channel_id = $2::uuid
+  AND last_connected_at >= NOW() - INTERVAL '30 days'
+ON CONFLICT (message_id, user_id) DO NOTHING
 `
 
-type CreateUndeliveredMessageParams struct {
+type CreateMessageBacklogParams struct {
 	MessageID int32
-	UserID    uuid.UUID
+	ChannelID uuid.UUID
 }
 
-func (q *Queries) CreateUndeliveredMessage(ctx context.Context, arg CreateUndeliveredMessageParams) (UndeliveredMessage, error) {
-	row := q.db.QueryRowContext(ctx, createUndeliveredMessage, arg.MessageID, arg.UserID)
-	var i UndeliveredMessage
-	err := row.Scan(&i.MessageID, &i.UserID)
-	return i, err
+func (q *Queries) CreateMessageBacklog(ctx context.Context, arg CreateMessageBacklogParams) error {
+	_, err := q.db.ExecContext(ctx, createMessageBacklog, arg.MessageID, arg.ChannelID)
+	return err
 }

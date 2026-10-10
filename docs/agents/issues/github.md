@@ -1,5 +1,7 @@
 # Issue tracker: GitHub
 
+[Issue workflow](README.md) · [Triage labels](triage-labels.md)
+
 Issues and PRDs for this repo live as GitHub issues. Use the `gh` CLI for all operations.
 
 ## Conventions

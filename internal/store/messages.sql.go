@@ -12,19 +12,26 @@ import (
 )
 
 const createMessage = `-- name: CreateMessage :one
-INSERT INTO Messages (channel_id, user_id, content)
-VALUES ($1, $2, $3)
-RETURNING message_id, channel_id, user_id, content, sent_at
+INSERT INTO Messages (event_id, channel_id, user_id, content)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (event_id) DO NOTHING
+RETURNING message_id, channel_id, user_id, content, sent_at, event_id
 `
 
 type CreateMessageParams struct {
+	EventID   uuid.UUID
 	ChannelID uuid.UUID
 	UserID    uuid.NullUUID
 	Content   string
 }
 
 func (q *Queries) CreateMessage(ctx context.Context, arg CreateMessageParams) (Message, error) {
-	row := q.db.QueryRowContext(ctx, createMessage, arg.ChannelID, arg.UserID, arg.Content)
+	row := q.db.QueryRowContext(ctx, createMessage,
+		arg.EventID,
+		arg.ChannelID,
+		arg.UserID,
+		arg.Content,
+	)
 	var i Message
 	err := row.Scan(
 		&i.MessageID,
@@ -32,6 +39,25 @@ func (q *Queries) CreateMessage(ctx context.Context, arg CreateMessageParams) (M
 		&i.UserID,
 		&i.Content,
 		&i.SentAt,
+		&i.EventID,
+	)
+	return i, err
+}
+
+const getMessageByEventID = `-- name: GetMessageByEventID :one
+SELECT message_id, channel_id, user_id, content, sent_at, event_id FROM Messages WHERE event_id = $1
+`
+
+func (q *Queries) GetMessageByEventID(ctx context.Context, eventID uuid.UUID) (Message, error) {
+	row := q.db.QueryRowContext(ctx, getMessageByEventID, eventID)
+	var i Message
+	err := row.Scan(
+		&i.MessageID,
+		&i.ChannelID,
+		&i.UserID,
+		&i.Content,
+		&i.SentAt,
+		&i.EventID,
 	)
 	return i, err
 }

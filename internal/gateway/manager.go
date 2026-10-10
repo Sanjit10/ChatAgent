@@ -1,156 +1,174 @@
 package gateway
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"sync"
 
-	database "github.com/Sanjit10/ChatServer/internal/store"
+	"github.com/Sanjit10/ChatServer/internal/message"
+	"github.com/Sanjit10/ChatServer/internal/platform/rabbitmq"
+	"github.com/Sanjit10/ChatServer/internal/store"
 	"github.com/Sanjit10/ChatServer/internal/token"
+	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 	amqp "github.com/rabbitmq/amqp091-go"
 )
 
-var (
-	/**
-	websocketUpgrader is used to upgrade incomming HTTP requests into a persitent websocket connection
-	*/
-	websocketUpgrader = websocket.Upgrader{
-		CheckOrigin:     checkOrigin,
-		ReadBufferSize:  1024,
-		WriteBufferSize: 1024,
-	}
-)
+var ErrEventNotSupported = errors.New("unsupported event type")
 
-var (
-	ErrEventNotSupported = errors.New("unsupported event type")
-)
-
-func checkOrigin(r *http.Request) bool {
-
-	origin := r.Header.Get("Origin")
-
-	switch origin {
-	case "https://localhost:8080":
-		return true
-	default:
-		return false
-	}
+var websocketUpgrader = websocket.Upgrader{
+	CheckOrigin:    func(r *http.Request) bool { return r.Header.Get("Origin") == "https://localhost:8080" },
+	ReadBufferSize: 1024, WriteBufferSize: 1024,
 }
 
-// Manager is used to hold references to all Clients Registered, and Broadcasting etc
+type Store interface {
+	GetUserByID(context.Context, uuid.UUID) (store.User, error)
+	GetOrCreateChannel(context.Context, string) (store.Channel, error)
+	UpsertChannelMembership(context.Context, store.UpsertChannelMembershipParams) (store.ChannelMembership, error)
+}
+
 type Manager struct {
 	sync.RWMutex
-
 	clients   ClientList
 	handlers  map[string]EventHandler
-	dbQ       *database.Queries
+	dbQ       Store
 	jwtSecret string
-	mQconn    *amqp.Connection
+	publisher *rabbitmq.IngestionPublisher
+	consumer  *rabbitmq.Consumer
+	ctx       context.Context
+	cancel    context.CancelFunc
+	closing   bool
+	writers   sync.WaitGroup
 }
 
-// NewManager is used to initalize all the values inside the manager
-func NewManager(dbQ *database.Queries, jwtSecret string, conn *amqp.Connection) *Manager {
-	m := &Manager{
-		clients:   make(ClientList),
-		handlers:  make(map[string]EventHandler),
-		dbQ:       dbQ,
-		jwtSecret: jwtSecret,
-		mQconn:    conn,
+func NewManager(ctx context.Context, queries Store, jwtSecret string, conn *amqp.Connection) (*Manager, error) {
+	publisher, err := rabbitmq.NewIngestionPublisher(conn)
+	if err != nil {
+		return nil, err
 	}
-	m.setupEventHandlers()
-	return m
+	consumer, err := rabbitmq.NewGatewayConsumer(conn)
+	if err != nil {
+		return nil, errors.Join(err, publisher.Close())
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	return &Manager{
+		clients: make(ClientList), dbQ: queries, jwtSecret: jwtSecret,
+		publisher: publisher, consumer: consumer, ctx: ctx, cancel: cancel,
+		handlers: map[string]EventHandler{EventSendMessage: SendMessageHandler, EventChangeRoom: ChatRoomHandler},
+	}, nil
 }
 
-// setupEventHandlers configures and adds all handlers
-func (m *Manager) setupEventHandlers() {
-	m.handlers[EventSendMessage] = SendMessageHandler
-	m.handlers[EventChangeRoom] = ChatRoomHandler
-}
-
-// routeEvent is used to make sure the correct event goes into the correct handler
-func (m *Manager) routeEvent(event Event, c *Client) error {
-	// Check if Handler is present in Map
+func (m *Manager) routeEvent(event Event, client *Client) error {
 	if handler, ok := m.handlers[event.Type]; ok {
-		// Execute the handler and return any err
-		if err := handler(event, c); err != nil {
-			return err
-		}
-		return nil
-	} else {
-		return ErrEventNotSupported
+		return handler(event, client)
 	}
+	return ErrEventNotSupported
 }
 
-// serveWS is a HTTP Handler that the has the Manager that allows connections
 func (m *Manager) ServeWS(w http.ResponseWriter, r *http.Request) {
-
 	accessToken := r.URL.Query().Get("token")
 	if accessToken == "" {
 		http.Error(w, "missing access token", http.StatusUnauthorized)
 		return
 	}
-
 	userID, err := token.ValidateAccess(accessToken, m.jwtSecret)
 	if err != nil {
-		if errors.Is(err, token.ErrExpired) {
-			http.Error(w, "access token expired", http.StatusUnauthorized)
-			return
-		}
-		http.Error(w, "invalid access token", http.StatusUnauthorized)
+		http.Error(w, "invalid or expired access token", http.StatusUnauthorized)
 		return
 	}
-
 	user, err := m.dbQ.GetUserByID(r.Context(), userID)
 	if err != nil {
 		http.Error(w, "user not found", http.StatusUnauthorized)
 		return
 	}
-
-	log.Println("New connection")
-	conn, err := websocketUpgrader.Upgrade(w, r, nil)
+	connection, err := websocketUpgrader.Upgrade(w, r, nil)
 	if err != nil {
-		log.Println(err)
+		log.Printf("upgrade WebSocket: %v", err)
 		return
 	}
-
-	// Create New Client
-	client := NewClient(conn, m, user)
-	// Add the newly created client to the manager
-	m.addClient(client)
-
-	go client.readMessages()
-	go client.writeMessages()
-}
-
-// addClient will add clients to our clientList
-func (m *Manager) addClient(client *Client) {
-	// Lock so we can manipulate
+	client := NewClient(connection, m, user)
 	m.Lock()
-	defer m.Unlock()
-
-	// Add Client
+	if m.closing {
+		m.Unlock()
+		client.stop()
+		return
+	}
 	m.clients[client] = true
+	m.writers.Add(2)
+	go func() {
+		defer m.writers.Done()
+		client.readMessages()
+	}()
+	go func() {
+		defer m.writers.Done()
+		client.writeMessages()
+	}()
+	m.Unlock()
 }
 
-// removeClient will remove the client and clean up
-func (m *Manager) removeClient(client *Client) {
-	m.Lock()
-	defer m.Unlock()
-
-	// Check if Client exists, then delete it
-	if _, ok := m.clients[client]; ok {
-		// close connection
-		if err := client.connection.Close(); err != nil {
-			log.Printf("close client connection: %v", err)
+func (m *Manager) Run() error {
+	defer m.cancel()
+	finished := make(chan error, 1)
+	go func() { finished <- m.consumer.Run(m.ctx, m.handleFanout) }()
+	select {
+	case err := <-finished:
+		return err
+	case reason := <-m.publisher.Done():
+		stopping := m.ctx.Err() != nil
+		m.cancel()
+		err := <-finished
+		if stopping {
+			return err
 		}
-		// remove
-		delete(m.clients, client)
+		return errors.Join(fmt.Errorf("ingestion publisher closed: %v", reason), err)
+	case <-m.ctx.Done():
+		return <-finished
 	}
 }
 
-// StartFanoutConsumer is reserved for the live-delivery flow.
-func (m *Manager) StartFanoutConsumer() error {
-	return errors.New("fan-out consumer is not implemented")
+func (m *Manager) handleFanout(_ context.Context, delivery amqp.Delivery) error {
+	persisted, err := message.DecodePersisted(delivery.Body)
+	if err != nil {
+		log.Printf("discard invalid live event: %v", err)
+		return delivery.Nack(false, false)
+	}
+	outgoing, err := newEvent(EventNewMessage, persisted)
+	if err != nil {
+		return err
+	}
+	m.broadcast(persisted.ChannelID, outgoing)
+	return delivery.Ack(false)
+}
+
+func (m *Manager) broadcast(channelID uuid.UUID, event Event) {
+	var slow []*Client
+	m.RLock()
+	for client := range m.clients {
+		if client.channelID == channelID && !client.enqueue(event) {
+			slow = append(slow, client)
+		}
+	}
+	m.RUnlock()
+	for _, client := range slow {
+		client.stop()
+	}
+}
+
+func (m *Manager) Close() error {
+	m.Lock()
+	m.closing = true
+	clients := make([]*Client, 0, len(m.clients))
+	for client := range m.clients {
+		clients = append(clients, client)
+	}
+	m.Unlock()
+	m.cancel()
+	for _, client := range clients {
+		client.stop()
+	}
+	m.writers.Wait()
+	return errors.Join(m.consumer.Close(), m.publisher.Close())
 }

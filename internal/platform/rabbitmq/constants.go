@@ -1,15 +1,16 @@
 package rabbitmq
 
+import "github.com/Sanjit10/ChatServer/internal/message"
+
 const (
-	DeadLetterExchangeName = "message_dlx"
-	DeadLetterQueueName    = "message_dlq"
+	DeadLetterExchangeName = "chat.message.dead_letters"
+	DeadLetterQueueName    = "operations.chat_message_dead_letters"
 	DeadLetterBindingKey   = "#"
 
-	MessageTopicExchangeName = "messages"
-	MessageTopicBindingKey   = "messages.*"
+	MessageCommandsExchangeName = "chat.message.commands"
+	PersistMessageQueueName     = "message_delivery.persist_message"
+	SubmitMessageRoutingKey     = message.SubmitType
 
-	MessageDirectExchangeName = "client_messages"
-	MessageDirectQueueName    = "client_messages_queue"
-	MessageDirectBindingKey   = "client_message"
-	MessageDirectRoutingKey   = MessageDirectBindingKey
+	MessageEventsExchangeName  = "chat.message.events"
+	MessagePersistedRoutingKey = message.PersistedType
 )

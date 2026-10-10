@@ -2,151 +2,146 @@ package gateway
 
 import (
 	"encoding/json"
+	"errors"
 	"log"
+	"net"
+	"sync"
 	"time"
 
-	database "github.com/Sanjit10/ChatServer/internal/store"
+	"github.com/Sanjit10/ChatServer/internal/message"
+	"github.com/Sanjit10/ChatServer/internal/store"
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 )
 
-// ClientList is a map used to help manage a map of clients
-type ClientList map[*Client]bool
-
-// Client is a websocket client, basically a frontend visitor
-type Client struct {
-	// the websocket connection
-	// manager is the manager used to manage the client
-	// egress is used to avoid concurrent writes on the WebSocket
-	// chatroom is used to know what room user is in
-	connection *websocket.Conn
-	manager    *Manager
-	egress     chan Event
-	chatroom   string
-	dbQ        *database.Queries
-	userID     uuid.UUID
-	userName   string
-	email      string
-}
-
-var (
-	// pongWait is how long we will await a pong response from client
-	pongWait = 10 * time.Second
-	// pingInterval has to be less than pongWait, We cant multiply by 0.9 to get 90% of time
-	// Because that can make decimals, so instead *9 / 10 to get 90%
-	// The reason why it has to be less than PingRequency is becuase otherwise it will send a new Ping before getting response
-	pingInterval = (pongWait * 9) / 10
+const (
+	ClientQueueCapacity = 64
+	SocketWriteTimeout  = 5 * time.Second
+	pongWait            = 10 * time.Second
+	pingInterval        = pongWait * 9 / 10
 )
 
-// NewClient is used to initialize a new Client with all required values initialized
-func NewClient(conn *websocket.Conn, manager *Manager, user database.User) *Client {
+type ClientList map[*Client]bool
+
+type Client struct {
+	connection  *websocket.Conn
+	manager     *Manager
+	egress      chan Event
+	done        chan struct{}
+	stopOnce    sync.Once
+	channelID   uuid.UUID // Protected by the manager lock, together with channelName.
+	channelName string
+	userID      uuid.UUID
+}
+
+func NewClient(conn *websocket.Conn, manager *Manager, user store.User) *Client {
 	return &Client{
-		connection: conn,
-		manager:    manager,
-		egress:     make(chan Event),
-		dbQ:        manager.dbQ,
-		userID:     user.UserID,
-		userName:   user.UserName,
-		email:      user.Email,
+		connection: conn, manager: manager, egress: make(chan Event, ClientQueueCapacity),
+		done: make(chan struct{}), userID: user.UserID,
 	}
 }
 
-// readMessages will start the client to read messages and handle them
-// appropriatly.
-// This is suppose to be ran as a goroutine
+func (c *Client) enqueue(event Event) bool {
+	select {
+	case <-c.done:
+		return false
+	default:
+	}
+	select {
+	case c.egress <- event:
+		return true
+	case <-c.done:
+		return false
+	default:
+		return false
+	}
+}
+
+func (c *Client) stop() {
+	c.stopOnce.Do(func() {
+		c.manager.Lock()
+		delete(c.manager.clients, c)
+		c.manager.Unlock()
+		close(c.done)
+		if c.connection != nil {
+			if err := c.connection.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
+				log.Printf("close WebSocket: %v", err)
+			}
+		}
+	})
+}
+
 func (c *Client) readMessages() {
-	defer func() {
-		// Graceful Close the Connection once this
-		// function is done
-		c.manager.removeClient(c)
-	}()
-	// Set Max Size of Messages in Bytes
-	c.connection.SetReadLimit(512)
-	// Configure Wait time for Pong response, use Current time + pongWait
-	// This has to be done here to set the first initial timer.
+	defer c.stop()
+	// JSON can expand a content byte to six bytes; allow envelope overhead as well.
+	c.connection.SetReadLimit(message.MaxContentBytes*6 + 1024)
 	if err := c.connection.SetReadDeadline(time.Now().Add(pongWait)); err != nil {
-		log.Println(err)
 		return
 	}
-	// Configure how to handle Pong responses
-	c.connection.SetPongHandler(c.pongHandler)
-
-	// Loop Forever
+	c.connection.SetPongHandler(func(string) error {
+		return c.connection.SetReadDeadline(time.Now().Add(pongWait))
+	})
 	for {
-		// ReadMessage is used to read the next message in queue
-		// in the connection
-		_, payload, err := c.connection.ReadMessage()
-
+		kind, payload, err := c.connection.ReadMessage()
 		if err != nil {
-			// If Connection is closed, we will Recieve an error here
-			// We only want to log Strange errors, but simple Disconnection
-			if websocket.IsUnexpectedCloseError(err, websocket.CloseGoingAway, websocket.CloseAbnormalClosure) {
-				log.Printf("error reading message: %v", err)
+			if websocket.IsUnexpectedCloseError(err, websocket.CloseGoingAway, websocket.CloseNormalClosure, websocket.CloseAbnormalClosure) {
+				log.Printf("read WebSocket: %v", err)
 			}
-			break // Break the loop to close conn & Cleanup
+			return
 		}
-		// Marshal incoming data into a Event struct
-		var request Event
-		if err := json.Unmarshal(payload, &request); err != nil {
-			log.Printf("error marshalling message: %v", err)
-			break // Breaking the connection here might be harsh xD
+		var event Event
+		if kind != websocket.TextMessage {
+			err = errors.New("expected a JSON text frame")
+		} else {
+			err = message.DecodeJSON(payload, &event)
 		}
-		// Route the Event
-		if err := c.manager.routeEvent(request, c); err != nil {
-			log.Println("Error handeling Message: ", err)
+		if err == nil {
+			err = c.manager.routeEvent(event, c)
+		}
+		if err != nil {
+			public := ErrorEvent{Code: "invalid_event", Message: "unsupported or malformed browser event"}
+			var browserErr *browserError
+			if errors.As(err, &browserErr) {
+				public = browserErr.public
+			}
+			log.Printf("browser event failed: %v", err)
+			outgoing, encodeErr := newEvent(EventError, public)
+			if encodeErr != nil || !c.enqueue(outgoing) {
+				return
+			}
 		}
 	}
 }
 
-// pongHandler is used to handle PongMessages for the Client
-func (c *Client) pongHandler(pongMsg string) error {
-	// Current time + Pong Wait time
-	log.Println("pong")
-	return c.connection.SetReadDeadline(time.Now().Add(pongWait))
-}
-
-// writeMessages is a process that listens for new messages to output to the Client
 func (c *Client) writeMessages() {
-	// Create a ticker that triggers a ping at given interval
+	defer c.stop()
 	ticker := time.NewTicker(pingInterval)
-	defer func() {
-		ticker.Stop()
-		// Graceful close if this triggers a closing
-		c.manager.removeClient(c)
-	}()
-
+	defer ticker.Stop()
 	for {
+		var kind int
+		var body []byte
 		select {
-		case message, ok := <-c.egress:
-			// Ok will be false Incase the egress channel is closed
-			if !ok {
-				// Manager has closed this connection channel, so communicate that to frontend
-				if err := c.connection.WriteMessage(websocket.CloseMessage, nil); err != nil {
-					// Log that the connection is closed and the reason
-					log.Println("connection closed: ", err)
-				}
-				// Return to close the goroutine
+		case <-c.done:
+			return
+		case <-c.manager.ctx.Done():
+			return
+		case event := <-c.egress:
+			kind = websocket.TextMessage
+			var err error
+			body, err = json.Marshal(event)
+			if err != nil {
+				log.Printf("encode WebSocket event: %v", err)
 				return
 			}
-
-			data, err := json.Marshal(message)
-			if err != nil {
-				log.Println(err)
-				return // closes the connection, should we really
-			}
-			// Write a Regular text message to the connection
-			if err := c.connection.WriteMessage(websocket.TextMessage, data); err != nil {
-				log.Println(err)
-			}
-			log.Println("sent message")
 		case <-ticker.C:
-			log.Println("ping")
-			// Send the Ping
-			if err := c.connection.WriteMessage(websocket.PingMessage, []byte{}); err != nil {
-				log.Println("writemsg: ", err)
-				return // return to break this goroutine triggeing cleanup
-			}
+			kind = websocket.PingMessage
 		}
-
+		if err := c.connection.SetWriteDeadline(time.Now().Add(SocketWriteTimeout)); err != nil {
+			return
+		}
+		if err := c.connection.WriteMessage(kind, body); err != nil {
+			log.Printf("write WebSocket: %v", err)
+			return
+		}
 	}
 }

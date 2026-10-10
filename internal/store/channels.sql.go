@@ -11,19 +11,6 @@ import (
 	"github.com/google/uuid"
 )
 
-const createChannel = `-- name: CreateChannel :one
-INSERT INTO Channels (channel_id, channel_name)
-VALUES (gen_random_uuid(), $1)
-RETURNING channel_id, channel_name
-`
-
-func (q *Queries) CreateChannel(ctx context.Context, channelName string) (Channel, error) {
-	row := q.db.QueryRowContext(ctx, createChannel, channelName)
-	var i Channel
-	err := row.Scan(&i.ChannelID, &i.ChannelName)
-	return i, err
-}
-
 const getChannelByID = `-- name: GetChannelByID :one
 SELECT channel_id, channel_name FROM Channels
 WHERE channel_id = $1
@@ -44,6 +31,21 @@ WHERE channel_name = $1
 
 func (q *Queries) GetChannelByName(ctx context.Context, channelName string) (Channel, error) {
 	row := q.db.QueryRowContext(ctx, getChannelByName, channelName)
+	var i Channel
+	err := row.Scan(&i.ChannelID, &i.ChannelName)
+	return i, err
+}
+
+const getOrCreateChannel = `-- name: GetOrCreateChannel :one
+INSERT INTO Channels (channel_id, channel_name)
+VALUES (gen_random_uuid(), $1)
+ON CONFLICT (channel_name)
+DO UPDATE SET channel_name = EXCLUDED.channel_name
+RETURNING channel_id, channel_name
+`
+
+func (q *Queries) GetOrCreateChannel(ctx context.Context, channelName string) (Channel, error) {
+	row := q.db.QueryRowContext(ctx, getOrCreateChannel, channelName)
 	var i Channel
 	err := row.Scan(&i.ChannelID, &i.ChannelName)
 	return i, err
