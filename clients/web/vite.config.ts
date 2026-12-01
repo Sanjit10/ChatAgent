@@ -9,11 +9,11 @@ function resolveDevHttps(env: Record<string, string>) {
 
   const certPath = path.resolve(
     process.cwd(),
-    env.VITE_TLS_CERT_FILE || "../ChatServer/secrets/server.crt",
+    env.VITE_TLS_CERT_FILE || "../../infra/secrets/server.crt",
   );
   const keyPath = path.resolve(
     process.cwd(),
-    env.VITE_TLS_KEY_FILE || "../ChatServer/secrets/server.key",
+    env.VITE_TLS_KEY_FILE || "../../infra/secrets/server.key",
   );
 
   if (fs.existsSync(certPath) && fs.existsSync(keyPath)) {

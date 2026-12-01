@@ -2,7 +2,7 @@ package cmd
 
 import (
 	tea "charm.land/bubbletea/v2"
-	"github.com/Sanjit10/ChatTUI/screens"
+	"github.com/Sanjit10/ChatAgent/clients/tui/screens"
 )
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {

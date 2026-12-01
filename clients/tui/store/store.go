@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"os"
 
-	"github.com/Sanjit10/ChatTUI/domain"
+	"github.com/Sanjit10/ChatAgent/clients/tui/domain"
 )
 
 type ChatStore interface {

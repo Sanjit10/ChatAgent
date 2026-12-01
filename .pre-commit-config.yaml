@@ -12,30 +12,30 @@ repos:
 
   - repo: local
     hooks:
-      - id: go-mod-tidy
-        name: go mod tidy
-        entry: mise exec -- go mod tidy -diff
+      - id: server-go-mod-tidy
+        name: server go mod tidy
+        entry: bash -c 'cd server && mise exec -- go mod tidy -diff'
         language: system
-        files: '(^|/)go\.(mod|sum)$|\.go$'
+        files: '^server/(go\.(mod|sum)$|.*\.go$)'
         pass_filenames: false
 
-      - id: golangci-lint-config-verify
-        name: golangci-lint config verify
-        entry: mise exec -- golangci-lint config verify
+      - id: server-golangci-lint-config-verify
+        name: server golangci-lint config verify
+        entry: bash -c 'cd server && mise exec -- golangci-lint config verify'
         language: system
-        files: '^\.golangci\.ya?ml$'
+        files: '^server/\.golangci\.ya?ml$'
         pass_filenames: false
 
-      - id: golangci-lint-fmt
-        name: golangci-lint fmt
-        entry: mise exec -- golangci-lint fmt
+      - id: server-golangci-lint-fmt
+        name: server golangci-lint fmt
+        entry: bash -c 'cd server && mise exec -- golangci-lint fmt'
         language: system
-        types: [go]
+        files: '^server/.*\.go$'
         pass_filenames: false
 
-      - id: golangci-lint-full
-        name: golangci-lint run
-        entry: mise exec -- golangci-lint run
+      - id: server-golangci-lint-full
+        name: server golangci-lint run
+        entry: bash -c 'cd server && mise exec -- golangci-lint run'
         language: system
-        types: [go]
+        files: '^server/.*\.go$'
         pass_filenames: false

@@ -5,7 +5,7 @@ import (
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
-	"github.com/Sanjit10/ChatTUI/auth"
+	"github.com/Sanjit10/ChatAgent/clients/tui/auth"
 )
 
 type authScreen struct {

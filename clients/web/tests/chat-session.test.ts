@@ -98,6 +98,10 @@ function createHarness() {
       access_token: makeJwt(600),
     }),
     revoke: vi.fn().mockResolvedValue(undefined),
+    joinChannel: vi.fn().mockImplementation(async (name: string) => ({
+      channel_id: `ch-${name}`,
+      name,
+    })),
   };
 
   const session = new ChatSession({
@@ -149,20 +153,35 @@ describe("ChatSession", () => {
     expect(timeline).toHaveLength(2);
   });
 
-  it("changes room labels only on server confirmation", () => {
-    const { session } = createHarness();
+  it("changes room labels only on server confirmation and preserves previous room on join failure", async () => {
+    const { session, api, sockets, timeline } = createHarness();
     session.routeEvent({
-      type: "room_changed",
-      payload: { name: "general", channel_id: "resolved-id" },
+      type: "channel_subscribed",
+      payload: { channel_id: "resolved-id" },
     });
     expect(session.getSnapshot().selectedRoom).toBe("general");
     expect(session.getSnapshot().channelId).toBe("resolved-id");
 
     session.routeEvent({
       type: "error",
-      payload: { message: "could not join channel" },
+      payload: { message: "could not subscribe channel" },
     });
     expect(session.getSnapshot().selectedRoom).toBe("general");
+
+    await session.login({ email: "alice@example.test", password: "pw" });
+    sockets[0]!.emitOpen();
+    await vi.waitFor(() => {
+      expect(sockets[0]!.sent).toContain(
+        JSON.stringify({ type: "subscribe_channel", payload: { channel_id: "ch-general" } }),
+      );
+    });
+    session.routeEvent({ type: "channel_subscribed", payload: { channel_id: "ch-general" } });
+
+    api.joinChannel.mockRejectedValueOnce(new Error("join failed"));
+    expect(await session.requestRoomChange("ops")).toBe(false);
+    expect(session.getSnapshot().selectedRoom).toBe("general");
+    expect(session.getSnapshot().channelId).toBe("ch-general");
+    expect(timeline.at(-1)).toMatchObject({ kind: "error", text: "join failed" });
   });
 
   it("resets rendered-message deduplication and revokes token on logout", async () => {
@@ -197,9 +216,12 @@ describe("ChatSession", () => {
     expect(sockets).toHaveLength(1);
     sockets[0]!.emitOpen();
 
-    expect(sockets[0]!.sent).toContain(
-      JSON.stringify({ type: "change_room", payload: { name: "general" } }),
-    );
+    await vi.waitFor(() => {
+      expect(api.joinChannel).toHaveBeenCalledWith("general", expect.any(String));
+      expect(sockets[0]!.sent).toContain(
+        JSON.stringify({ type: "subscribe_channel", payload: { channel_id: "ch-general" } }),
+      );
+    });
   });
 
   it("refreshes and retries once when WebSocket closes before opening", async () => {

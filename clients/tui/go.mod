@@ -1,6 +1,6 @@
-module github.com/Sanjit10/ChatTUI
+module github.com/Sanjit10/ChatAgent/clients/tui
 
-go 1.25.5
+go 1.27.2
 
 require charm.land/bubbletea/v2 v2.0.7
 

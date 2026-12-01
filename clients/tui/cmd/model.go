@@ -5,10 +5,10 @@ import (
 	"os"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/Sanjit10/ChatTUI/auth"
-	"github.com/Sanjit10/ChatTUI/domain"
-	"github.com/Sanjit10/ChatTUI/screens"
-	"github.com/Sanjit10/ChatTUI/store"
+	"github.com/Sanjit10/ChatAgent/clients/tui/auth"
+	"github.com/Sanjit10/ChatAgent/clients/tui/domain"
+	"github.com/Sanjit10/ChatAgent/clients/tui/screens"
+	"github.com/Sanjit10/ChatAgent/clients/tui/store"
 )
 
 type Model struct {

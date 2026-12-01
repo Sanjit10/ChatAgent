@@ -8,7 +8,7 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
-	"github.com/Sanjit10/ChatTUI/domain"
+	"github.com/Sanjit10/ChatAgent/clients/tui/domain"
 )
 
 type chatScreen struct {

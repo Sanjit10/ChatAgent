@@ -90,4 +90,24 @@ describe("AuthApiClient", () => {
     await expect(client.refresh("ref")).rejects.toThrow(ApiError);
     await expect(client.refresh("ref")).rejects.toThrow(/timed out after 5s/i);
   });
+
+  it("joins channels with Bearer access token", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ channel_id: "ch-1", name: "general" }), { status: 200 }),
+    );
+
+    const client = new AuthApiClient({
+      getBaseUrl: () => "https://localhost:8060",
+      fetchImpl: fetchMock,
+    });
+
+    const channel = await client.joinChannel("general", "acc-token");
+    expect(channel).toEqual({ channel_id: "ch-1", name: "general" });
+
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe("https://localhost:8060/api/channels/join");
+    expect(init?.method).toBe("POST");
+    expect((init?.headers as Record<string, string>).Authorization).toBe("Bearer acc-token");
+    expect(init?.body).toBe(JSON.stringify({ name: "general" }));
+  });
 });

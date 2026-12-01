@@ -1,5 +1,6 @@
 import type {
   AuthUserResponse,
+  JoinChannelResponse,
   LoginRequest,
   LoginResponse,
   RefreshResponse,
@@ -62,6 +63,16 @@ export class AuthApiClient {
       headers: {
         Authorization: `Bearer ${refreshToken}`,
       },
+    });
+  }
+
+  async joinChannel(name: string, accessToken: string): Promise<JoinChannelResponse> {
+    return this.request<JoinChannelResponse>("/api/channels/join", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({ name }),
     });
   }
 

@@ -5,8 +5,8 @@ import (
 	"os"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/Sanjit10/ChatTUI/cmd"
-	"github.com/Sanjit10/ChatTUI/store"
+	"github.com/Sanjit10/ChatAgent/clients/tui/cmd"
+	"github.com/Sanjit10/ChatAgent/clients/tui/store"
 )
 
 func main() {

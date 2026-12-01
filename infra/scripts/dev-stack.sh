@@ -1,17 +1,26 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+SERVER_DIR="$ROOT_DIR/server"
 RUN_DIR="$ROOT_DIR/.run"
 BIN_DIR="$RUN_DIR/bin"
 LOG_DIR="$RUN_DIR/logs"
 PID_DIR="$RUN_DIR/pids"
 
-SERVICES=(user-management ws-management message-delivery)
+SERVICES=(chat-api ws-gateway message-delivery)
 
 die() {
     echo "Error: $*" >&2
     exit 1
+}
+
+run_go() {
+    if command -v mise >/dev/null && mise which go >/dev/null 2>&1; then
+        mise exec -- go "$@"
+    else
+        go "$@"
+    fi
 }
 
 pid_file() {
@@ -79,17 +88,16 @@ stop_service() {
 }
 
 up() {
-    command -v mise >/dev/null || die "mise is not installed (see README.md)"
     command -v docker >/dev/null || die "docker is not installed"
     [[ -f "$ROOT_DIR/.env" ]] || die "$ROOT_DIR/.env is missing"
 
     mkdir -p "$BIN_DIR" "$LOG_DIR" "$PID_DIR"
-    "$ROOT_DIR/scripts/rabbitmq.sh" up
+    "$ROOT_DIR/infra/scripts/rabbitmq.sh" up
     wait_for_rabbitmq
 
     echo "Building Go commands..."
     for service in "${SERVICES[@]}"; do
-        (cd "$ROOT_DIR" && mise exec -- go build -o "$BIN_DIR/$service" "./cmd/$service")
+        (cd "$SERVER_DIR" && run_go build -o "$BIN_DIR/$service" "./cmd/$service")
         start_service "$service"
     done
 
@@ -103,7 +111,7 @@ up() {
     done
     (( failed == 0 )) || die "one or more processes failed to start"
 
-    echo "ChatServer is up. Use '$0 logs' to follow logs."
+    echo "ChatAgent stack is up. Use '$0 logs' to follow logs."
 }
 
 down() {
@@ -111,11 +119,11 @@ down() {
     for ((index=${#SERVICES[@]}-1; index>=0; index--)); do
         stop_service "${SERVICES[index]}"
     done
-    "$ROOT_DIR/scripts/rabbitmq.sh" down
+    "$ROOT_DIR/infra/scripts/rabbitmq.sh" down
 }
 
 status() {
-    "$ROOT_DIR/scripts/rabbitmq.sh" status
+    "$ROOT_DIR/infra/scripts/rabbitmq.sh" status
     for service in "${SERVICES[@]}"; do
         if is_running "$service"; then
             echo "$service: running (PID $(<"$(pid_file "$service")"))"
@@ -131,7 +139,7 @@ logs() {
     mkdir -p "$LOG_DIR"
 
     if [[ "$service" == "rabbitmq" ]]; then
-        exec "$ROOT_DIR/scripts/rabbitmq.sh" logs
+        exec "$ROOT_DIR/infra/scripts/rabbitmq.sh" logs
     fi
 
     if [[ "$service" != "all" ]]; then
@@ -156,7 +164,7 @@ case "${1:-}" in
     logs) logs "${2:-all}" ;;
     status) status ;;
     *)
-        echo "Usage: $0 {up|down|restart|status|logs [all|rabbitmq|user-management|ws-management|message-delivery]}" >&2
+        echo "Usage: $0 {up|down|restart|status|logs [all|rabbitmq|chat-api|ws-gateway|message-delivery]}" >&2
         exit 1
         ;;
 esac

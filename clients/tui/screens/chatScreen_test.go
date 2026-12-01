@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/Sanjit10/ChatTUI/domain"
+	"github.com/Sanjit10/ChatAgent/clients/tui/domain"
 )
 
 func TestNewChatScreenStartsAtBottom(t *testing.T) {

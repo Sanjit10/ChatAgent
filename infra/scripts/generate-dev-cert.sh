@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-CERT_DIR="$ROOT_DIR/secrets"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+CERT_DIR="$ROOT_DIR/infra/secrets"
 CA_KEY="$CERT_DIR/dev-ca.key"
 CA_CERT="$CERT_DIR/dev-ca.crt"
 SERVER_KEY="$CERT_DIR/server.key"

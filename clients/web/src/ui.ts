@@ -286,7 +286,7 @@ export function mountChatApp(options?: {
       button.append(hash, label);
       button.addEventListener("click", () => {
         el.roomInput.value = roomName;
-        session.requestRoomChange(roomName);
+        void session.requestRoomChange(roomName);
         if (drawer.isDrawerMode()) {
           drawer.close();
         }
@@ -480,7 +480,7 @@ export function mountChatApp(options?: {
   // Room switching
   el.roomForm.addEventListener("submit", (event) => {
     event.preventDefault();
-    session.requestRoomChange(el.roomInput.value);
+    void session.requestRoomChange(el.roomInput.value);
     if (drawer.isDrawerMode()) {
       drawer.close();
     }

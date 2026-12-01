@@ -42,7 +42,7 @@ export interface ChatSessionHooks {
 }
 
 export interface ChatSessionOptions {
-  api: Pick<AuthApiClient, "signup" | "login" | "refresh" | "revoke">;
+  api: Pick<AuthApiClient, "signup" | "login" | "refresh" | "revoke" | "joinChannel">;
   getConfig: () => EndpointConfig;
   createSocket?: WebSocketFactory;
   hooks?: ChatSessionHooks;
@@ -63,7 +63,10 @@ export function buildWebSocketUrl(wsBaseUrl: string, accessToken: string): strin
 }
 
 export class ChatSession {
-  private readonly api: Pick<AuthApiClient, "signup" | "login" | "refresh" | "revoke">;
+  private readonly api: Pick<
+    AuthApiClient,
+    "signup" | "login" | "refresh" | "revoke" | "joinChannel"
+  >;
   private readonly getConfig: () => EndpointConfig;
   private readonly createSocket: WebSocketFactory;
   private readonly hooks: ChatSessionHooks;
@@ -79,6 +82,7 @@ export class ChatSession {
   private connectionStatus: ConnectionStatus = "closed";
   private isRefreshing = false;
   private readonly seenMessageIds = new Set<number>();
+  private readonly pendingChannelNames = new Map<string, string>();
 
   constructor(options: ChatSessionOptions) {
     this.api = options.api;
@@ -177,6 +181,7 @@ export class ChatSession {
     this.currentUser = null;
     this.channelId = null;
     this.seenMessageIds.clear();
+    this.pendingChannelNames.clear();
     const defaultRoom = this.getConfig().defaultRoom;
     this.selectedRoom = defaultRoom;
     this.desiredRoom = defaultRoom;
@@ -255,7 +260,7 @@ export class ChatSession {
       if (this.currentUser) {
         this.appendSystem(`Connected as ${this.currentUser.userName}.`);
       }
-      this.requestRoomChange(this.desiredRoom);
+      void this.requestRoomChange(this.desiredRoom);
     });
 
     socket.addEventListener("close", async () => {
@@ -292,10 +297,27 @@ export class ChatSession {
     });
   }
 
-  requestRoomChange(rawName: string): boolean {
+  async requestRoomChange(rawName: string): Promise<boolean> {
     const name = rawName.trim() || this.getConfig().defaultRoom;
     this.desiredRoom = name;
-    return this.sendEvent("change_room", { name });
+
+    if (!this.connection || this.connection.readyState !== WS_OPEN_READY_STATE) {
+      this.appendError("WebSocket is not connected.");
+      return false;
+    }
+
+    try {
+      if (isTokenExpired(this.accessToken) && this.refreshToken) {
+        await this.refreshAccessToken();
+      }
+      const resolved = await this.api.joinChannel(name, this.accessToken);
+      this.pendingChannelNames.set(resolved.channel_id, resolved.name);
+      this.desiredRoom = resolved.name;
+      return this.sendEvent("subscribe_channel", { channel_id: resolved.channel_id });
+    } catch (error) {
+      this.appendError(error instanceof Error ? error.message : String(error));
+      return false;
+    }
   }
 
   sendMessage(rawMessage: string): boolean {
@@ -344,17 +366,19 @@ export class ChatSession {
         });
         break;
       }
-      case "room_changed": {
-        const payload = event.payload as { channel_id: string; name: string };
-        this.selectedRoom = payload.name;
-        this.desiredRoom = payload.name;
+      case "channel_subscribed": {
+        const payload = event.payload as { channel_id: string };
+        const name = this.pendingChannelNames.get(payload.channel_id) ?? this.desiredRoom;
+        this.pendingChannelNames.delete(payload.channel_id);
+        this.selectedRoom = name;
+        this.desiredRoom = name;
         this.channelId = payload.channel_id;
         this.recentRooms = [
-          payload.name,
-          ...this.recentRooms.filter((room) => room !== payload.name),
+          name,
+          ...this.recentRooms.filter((room) => room !== name),
         ].slice(0, 8);
         this.emitState();
-        this.appendSystem(`Joined #${payload.name}.`);
+        this.appendSystem(`Joined #${name}.`);
         break;
       }
       case "message_accepted": {

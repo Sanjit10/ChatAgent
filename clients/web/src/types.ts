@@ -38,6 +38,15 @@ export interface RefreshResponse {
   access_token: string;
 }
 
+export interface JoinChannelRequest {
+  name: string;
+}
+
+export interface JoinChannelResponse {
+  channel_id: string;
+  name: string;
+}
+
 export interface NewMessagePayload {
   event_id: string;
   message_id: number;
@@ -48,9 +57,8 @@ export interface NewMessagePayload {
   sent_at: string;
 }
 
-export interface RoomChangedPayload {
+export interface ChannelSubscribedPayload {
   channel_id: string;
-  name: string;
 }
 
 export interface MessageAcceptedPayload {
@@ -65,7 +73,7 @@ export interface ErrorPayload {
 
 export type ServerEvent =
   | { type: "new_message"; payload: NewMessagePayload }
-  | { type: "room_changed"; payload: RoomChangedPayload }
+  | { type: "channel_subscribed"; payload: ChannelSubscribedPayload }
   | { type: "message_accepted"; payload: MessageAcceptedPayload }
   | { type: "error"; payload: ErrorPayload }
   | { type: string; payload?: unknown };

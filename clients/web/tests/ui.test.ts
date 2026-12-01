@@ -85,18 +85,23 @@ describe("ChatWebUI DOM integration", () => {
 
   it("guards Enter-to-submit during IME composition and renders untrusted text safely", async () => {
     let activeSocket: MockSocket | null = null;
-    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          user_id: "u-1",
-          user_name: "alice",
-          email: "alice@example.test",
-          access_token: makeJwt(600),
-          refresh_token: "ref-1",
-        }),
-        { status: 200 },
-      ),
-    );
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            user_id: "u-1",
+            user_name: "alice",
+            email: "alice@example.test",
+            access_token: makeJwt(600),
+            refresh_token: "ref-1",
+          }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValue(
+        new Response(JSON.stringify({ channel_id: "ch-general", name: "general" }), { status: 200 }),
+      );
 
     const app = mountChatApp({
       fetchImpl: fetchMock,
