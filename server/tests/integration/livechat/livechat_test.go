@@ -15,13 +15,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Sanjit10/ChatServer/internal/auth"
-	"github.com/Sanjit10/ChatServer/internal/delivery"
-	"github.com/Sanjit10/ChatServer/internal/gateway"
-	"github.com/Sanjit10/ChatServer/internal/message"
-	"github.com/Sanjit10/ChatServer/internal/platform/rabbitmq"
-	"github.com/Sanjit10/ChatServer/internal/store"
-	"github.com/Sanjit10/ChatServer/internal/testsupport"
+	"github.com/Sanjit10/ChatAgent/server/internal/services/chatapi"
+	"github.com/Sanjit10/ChatAgent/server/internal/services/chatapi/auth"
+	"github.com/Sanjit10/ChatAgent/server/internal/services/chatapi/channels"
+	"github.com/Sanjit10/ChatAgent/server/internal/services/delivery"
+	deliverybroker "github.com/Sanjit10/ChatAgent/server/internal/services/delivery/broker"
+	"github.com/Sanjit10/ChatAgent/server/internal/services/gateway"
+	gatewaybroker "github.com/Sanjit10/ChatAgent/server/internal/services/gateway/broker"
+	"github.com/Sanjit10/ChatAgent/server/internal/services/gateway/ws"
+	"github.com/Sanjit10/ChatAgent/server/internal/shared/events"
+	"github.com/Sanjit10/ChatAgent/server/internal/shared/rabbitmq"
+	"github.com/Sanjit10/ChatAgent/server/internal/shared/store"
+	"github.com/Sanjit10/ChatAgent/server/internal/testsupport"
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 	amqp "github.com/rabbitmq/amqp091-go"
@@ -43,13 +48,13 @@ func connectBroker(t *testing.T, url string) *amqp.Connection {
 
 func startDelivery(t *testing.T, db *sql.DB, brokerURL string) {
 	t.Helper()
-	service, err := delivery.NewService(db, connectBroker(t, brokerURL))
+	worker, err := deliverybroker.NewWorker(connectBroker(t, brokerURL), delivery.NewPostgresRepository(db))
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
-	go func() { done <- service.Run(ctx) }()
+	go func() { done <- worker.Run(ctx) }()
 	t.Cleanup(func() {
 		cancel()
 		select {
@@ -60,25 +65,28 @@ func startDelivery(t *testing.T, db *sql.DB, brokerURL string) {
 		case <-time.After(10 * time.Second):
 			t.Error("delivery worker did not stop")
 		}
-		if err := service.Close(); err != nil {
+		if err := worker.Close(); err != nil {
 			t.Error(err)
 		}
 	})
 }
 
-func startGateway(t *testing.T, db *sql.DB, secret, brokerURL string) *httptest.Server {
+func startGateway(t *testing.T, secret, brokerURL string) *httptest.Server {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
-	manager, err := gateway.NewManager(ctx, store.New(db), secret, connectBroker(t, brokerURL), []string{"https://localhost:5173"})
+	broker, err := gatewaybroker.NewGatewayBroker(connectBroker(t, brokerURL))
 	if err != nil {
 		cancel()
 		t.Fatal(err)
 	}
+	hub := gateway.NewHub()
+	service := gateway.NewService(hub, broker)
+	wsHandler := ws.NewHandler(ctx, hub, service, secret, []string{"https://localhost:5173"})
 	mux := http.NewServeMux()
-	mux.HandleFunc("/ws", manager.ServeWS)
+	mux.HandleFunc("/ws", wsHandler.ServeWS)
 	server := httptest.NewTLSServer(mux)
 	done := make(chan error, 1)
-	go func() { done <- manager.Run() }()
+	go func() { done <- broker.Run(ctx, service.HandleFanout) }()
 	t.Cleanup(func() {
 		server.Close()
 		cancel()
@@ -90,51 +98,65 @@ func startGateway(t *testing.T, db *sql.DB, secret, brokerURL string) *httptest.
 		case <-time.After(10 * time.Second):
 			t.Error("gateway consumer did not stop")
 		}
-		if err := manager.Close(); err != nil {
+		hub.CloseAll()
+		if err := broker.Close(); err != nil {
 			t.Error(err)
 		}
 	})
 	return server
 }
 
-func login(t *testing.T, server *httptest.Server, name string) (uuid.UUID, string) {
+func postJSON(t *testing.T, server *httptest.Server, path, bearer string, input any, status int, output any) {
 	t.Helper()
 	client := server.Client()
 	client.Timeout = 5 * time.Second
-	post := func(path string, input any, status int, output any) {
-		t.Helper()
-		body, err := json.Marshal(input)
-		if err != nil {
-			t.Fatal(err)
+	body, err := json.Marshal(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodPost, server.URL+path, bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Content-Type", "application/json")
+	if bearer != "" {
+		request.Header.Set("Authorization", "Bearer "+bearer)
+	}
+	response, err := client.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := response.Body.Close(); err != nil {
+			t.Error(err)
 		}
-		request, err := http.NewRequestWithContext(t.Context(), http.MethodPost, server.URL+path, bytes.NewReader(body))
-		if err != nil {
-			t.Fatal(err)
-		}
-		request.Header.Set("Content-Type", "application/json")
-		response, err := client.Do(request)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() {
-			if err := response.Body.Close(); err != nil {
-				t.Error(err)
-			}
-		}()
-		if response.StatusCode != status {
-			t.Fatalf("%s status = %d; want %d", path, response.StatusCode, status)
-		}
+	}()
+	if response.StatusCode != status {
+		t.Fatalf("%s status = %d; want %d", path, response.StatusCode, status)
+	}
+	if output != nil {
 		if err := json.NewDecoder(response.Body).Decode(output); err != nil {
 			t.Fatal(err)
 		}
 	}
+}
+
+func login(t *testing.T, server *httptest.Server, name string) (uuid.UUID, string) {
+	t.Helper()
 	var created auth.User
-	post("/api/signup", map[string]string{"user_name": name, "email": name + "@example.test", "password": "integration-password"}, http.StatusCreated, &created)
+	postJSON(t, server, "/api/signup", "", map[string]string{
+		"user_name": name,
+		"email":     name + "@example.test",
+		"password":  "integration-password",
+	}, http.StatusCreated, &created)
 	var authenticated struct {
 		auth.User
 		AccessToken string `json:"access_token"`
 	}
-	post("/api/login", map[string]string{"email": name + "@example.test", "password": "integration-password"}, http.StatusOK, &authenticated)
+	postJSON(t, server, "/api/login", "", map[string]string{
+		"email":    name + "@example.test",
+		"password": "integration-password",
+	}, http.StatusOK, &authenticated)
 	if authenticated.UserID != created.UserID || authenticated.AccessToken == "" {
 		t.Fatal("authentication did not return the created user and access token")
 	}
@@ -198,20 +220,26 @@ func browserError(t *testing.T, socket *websocket.Conn, code string) {
 	}
 }
 
-func join(t *testing.T, socket *websocket.Conn, name string) uuid.UUID {
+func joinAndSubscribe(t *testing.T, apiServer *httptest.Server, accessToken string, socket *websocket.Conn, name string) uuid.UUID {
 	t.Helper()
-	send(t, socket, gateway.EventChangeRoom, gateway.ChangeRoomEvent{Name: name})
+	var joined channels.Channel
+	postJSON(t, apiServer, "/api/channels/join", accessToken, map[string]string{"name": name}, http.StatusOK, &joined)
+	if joined.ChannelID == uuid.Nil || joined.Name != name {
+		t.Fatalf("channel join returned unexpected result: %#v", joined)
+	}
+
+	send(t, socket, gateway.EventSubscribeChannel, gateway.SubscribeChannelInput{ChannelID: joined.ChannelID})
 	event := receive(t, socket)
-	var joined gateway.RoomChangedEvent
-	if event.Type != gateway.EventRoomChanged || json.Unmarshal(event.Payload, &joined) != nil || joined.ChannelID == uuid.Nil || joined.Name != name {
-		t.Fatalf("channel was not resolved: %#v", event)
+	var subscribed gateway.ChannelSubscribedEvent
+	if event.Type != gateway.EventChannelSubscribed || json.Unmarshal(event.Payload, &subscribed) != nil || subscribed.ChannelID != joined.ChannelID {
+		t.Fatalf("channel subscription failed: %#v", event)
 	}
 	return joined.ChannelID
 }
 
-func persistedEvent(t *testing.T, event gateway.Event) message.MessagePersisted {
+func persistedEvent(t *testing.T, event gateway.Event) events.MessagePersisted {
 	t.Helper()
-	var persisted message.MessagePersisted
+	var persisted events.MessagePersisted
 	if event.Type != gateway.EventNewMessage {
 		t.Fatalf("expected new_message; got %s", event.Type)
 	}
@@ -229,27 +257,30 @@ func TestAuthenticatedDurableChatAcrossGateways(t *testing.T) {
 	brokerURL := testsupport.RabbitMQ(t)
 	const secret = "integration-only-secret"
 	queries := store.New(db)
-	handler := auth.NewHandler(queries, secret)
-	mux := http.NewServeMux()
-	mux.HandleFunc("POST /api/signup", handler.SignUpHandler)
-	mux.HandleFunc("POST /api/login", handler.LoginHandler)
-	authServer := httptest.NewTLSServer(mux)
-	t.Cleanup(authServer.Close)
-	aliceID, aliceToken := login(t, authServer, "alice")
-	_, bobToken := login(t, authServer, "bob")
+	publicHandler, _ := chatapi.NewHandlers(db, secret, []string{"https://localhost:5173"})
+	apiServer := httptest.NewTLSServer(publicHandler)
+	t.Cleanup(apiServer.Close)
+
+	aliceID, aliceToken := login(t, apiServer, "alice")
+	_, bobToken := login(t, apiServer, "bob")
+
 	startDelivery(t, db, brokerURL)
-	firstGateway := startGateway(t, db, secret, brokerURL)
-	secondGateway := startGateway(t, db, secret, brokerURL)
+	firstGateway := startGateway(t, secret, brokerURL)
+	secondGateway := startGateway(t, secret, brokerURL)
+
 	alice := connectSocket(t, firstGateway, aliceToken)
 	bob := connectSocket(t, secondGateway, bobToken)
 	otherRoom := connectSocket(t, secondGateway, bobToken)
+
 	send(t, alice, gateway.EventSendMessage, gateway.SendMessageInput{Message: "must not persist before joining"})
 	browserError(t, alice, "channel_required")
-	channelID := join(t, alice, "general")
-	if join(t, bob, "general") != channelID {
-		t.Fatal("gateways resolved different identities for the same channel")
+
+	channelID := joinAndSubscribe(t, apiServer, aliceToken, alice, "general")
+	if joinAndSubscribe(t, apiServer, bobToken, bob, "general") != channelID {
+		t.Fatal("chat-api resolved different identities for the same channel")
 	}
-	join(t, otherRoom, "other")
+	joinAndSubscribe(t, apiServer, bobToken, otherRoom, "other")
+
 	for _, field := range []string{"sender_id", "channel_id", "sent_at"} {
 		send(t, alice, gateway.EventSendMessage, map[string]string{"message": "spoofed metadata", field: "untrusted"})
 		browserError(t, alice, "invalid_message")
@@ -258,9 +289,10 @@ func TestAuthenticatedDurableChatAcrossGateways(t *testing.T) {
 	if err := db.QueryRowContext(t.Context(), "SELECT count(*) FROM Messages").Scan(&count); err != nil || count != 0 {
 		t.Fatalf("invalid browser sends persisted data: %d, %v", count, err)
 	}
+
 	send(t, alice, gateway.EventSendMessage, gateway.SendMessageInput{Message: "hello across gateways"})
 	var accepted gateway.MessageAcceptedEvent
-	var aliceMessage message.MessagePersisted
+	var aliceMessage events.MessagePersisted
 	for range 2 {
 		event := receive(t, alice)
 		switch event.Type {
@@ -286,6 +318,7 @@ func TestAuthenticatedDurableChatAcrossGateways(t *testing.T) {
 	if err := db.QueryRowContext(t.Context(), "SELECT count(*) FROM undelivered_messages WHERE message_id=$1", persisted.MessageID).Scan(&count); err != nil || count != 2 {
 		t.Fatalf("durable backlog = %d, %v; want both active general members", count, err)
 	}
+
 	conn := connectBroker(t, brokerURL)
 	publisher, err := rabbitmq.NewIngestionPublisher(conn)
 	if err != nil {
@@ -293,7 +326,7 @@ func TestAuthenticatedDurableChatAcrossGateways(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	replay := message.SubmitMessage{EventID: persisted.EventID, SenderID: aliceID, ChannelID: channelID, Content: persisted.Content}
+	replay := events.SubmitMessage{EventID: persisted.EventID, SenderID: aliceID, ChannelID: channelID, Content: persisted.Content}
 	if err := publisher.Publish(ctx, replay); err != nil {
 		t.Fatal(err)
 	}

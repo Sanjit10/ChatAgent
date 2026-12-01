@@ -7,6 +7,73 @@ run:
 
 linters:
   default: standard
+  enable:
+    - depguard
+  settings:
+    depguard:
+      rules:
+        chatapi-isolation:
+          files:
+            - "**/internal/services/chatapi/**/*.go"
+          deny:
+            - pkg: github.com/Sanjit10/ChatAgent/server/internal/services/gateway
+              desc: chatapi must not import gateway
+            - pkg: github.com/Sanjit10/ChatAgent/server/internal/services/delivery
+              desc: chatapi must not import delivery
+        gateway-db-free:
+          files:
+            - "**/internal/services/gateway/**/*.go"
+          deny:
+            - pkg: database/sql
+              desc: ws-gateway is DB-free
+            - pkg: github.com/lib/pq
+              desc: ws-gateway is DB-free
+            - pkg: github.com/Sanjit10/ChatAgent/server/internal/shared/store
+              desc: ws-gateway is DB-free
+            - pkg: github.com/Sanjit10/ChatAgent/server/internal/services/chatapi
+              desc: gateway must not import chatapi
+            - pkg: github.com/Sanjit10/ChatAgent/server/internal/services/delivery
+              desc: gateway must not import delivery
+        gateway-core-transport:
+          files:
+            - "**/internal/services/gateway/*.go"
+          deny:
+            - pkg: net/http
+              desc: HTTP upgrade belongs in gateway/ws
+            - pkg: github.com/rabbitmq/amqp091-go
+              desc: AMQP transport belongs in gateway/broker
+        delivery-isolation:
+          files:
+            - "**/internal/services/delivery/**/*.go"
+          deny:
+            - pkg: github.com/Sanjit10/ChatAgent/server/internal/services/chatapi
+              desc: delivery must not import chatapi
+            - pkg: github.com/Sanjit10/ChatAgent/server/internal/services/gateway
+              desc: delivery must not import gateway
+            - pkg: net/http
+              desc: delivery is a background worker
+            - pkg: github.com/gorilla/websocket
+              desc: delivery must not manage WebSockets
+        delivery-core-amqp:
+          files:
+            - "**/internal/services/delivery/*.go"
+          deny:
+            - pkg: github.com/rabbitmq/amqp091-go
+              desc: AMQP transport belongs in delivery/broker
+        delivery-broker-sql:
+          files:
+            - "**/internal/services/delivery/broker/*.go"
+          deny:
+            - pkg: database/sql
+              desc: SQL persistence belongs in delivery repo
+            - pkg: github.com/lib/pq
+              desc: PQ error classification belongs in delivery repo
+        shared-isolation:
+          files:
+            - "**/internal/shared/**/*.go"
+          deny:
+            - pkg: github.com/Sanjit10/ChatAgent/server/internal/services
+              desc: shared packages must not import service packages
 
 formatters:
   enable:

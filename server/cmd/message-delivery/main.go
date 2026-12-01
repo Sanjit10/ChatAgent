@@ -1,18 +1,15 @@
 package main
 
 import (
-	"context"
-	"database/sql"
 	"errors"
 	"log"
 	"os"
-	"os/signal"
-	"syscall"
 	"time"
 
-	"github.com/Sanjit10/ChatServer/internal/config"
-	"github.com/Sanjit10/ChatServer/internal/delivery"
-	"github.com/Sanjit10/ChatServer/internal/platform/rabbitmq"
+	"github.com/Sanjit10/ChatAgent/server/internal/services/delivery"
+	deliverybroker "github.com/Sanjit10/ChatAgent/server/internal/services/delivery/broker"
+	"github.com/Sanjit10/ChatAgent/server/internal/shared/rabbitmq"
+	"github.com/Sanjit10/ChatAgent/server/internal/shared/runtime"
 	_ "github.com/lib/pq"
 	amqp "github.com/rabbitmq/amqp091-go"
 )
@@ -25,24 +22,21 @@ func main() {
 }
 
 func run() (err error) {
-	appConfig, err := config.LoadMessageDelivery()
+	cfg, err := delivery.LoadConfig()
 	if err != nil {
 		return err
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+
+	ctx, stop := runtime.SignalContext()
 	defer stop()
-	db, err := sql.Open("postgres", appConfig.DatabaseURL)
+
+	db, err := runtime.OpenPostgres(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, db.Close()) }()
-	readyCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	err = db.PingContext(readyCtx)
-	cancel()
-	if err != nil {
-		return err
-	}
-	conn, err := rabbitmq.NewConnection(appConfig.RabbitURL)
+
+	conn, err := rabbitmq.NewConnection(cfg.RabbitURL)
 	if err != nil {
 		return err
 	}
@@ -51,10 +45,12 @@ func run() (err error) {
 			err = errors.Join(err, closeErr)
 		}
 	}()
-	service, err := delivery.NewService(db, conn)
+
+	worker, err := deliverybroker.NewWorker(conn, delivery.NewPostgresRepository(db))
 	if err != nil {
 		return err
 	}
-	defer func() { err = errors.Join(err, service.Close()) }()
-	return service.Run(ctx)
+	defer func() { err = errors.Join(err, worker.Close()) }()
+
+	return worker.Run(ctx)
 }
