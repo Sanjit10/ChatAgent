@@ -1,0 +1,9 @@
+.env
+.run/
+.tmp/
+infra/secrets/
+**/secrets/**
+node_modules/
+clients/web/dist/
+clients/tui/error.log
+CLAUDE.md
