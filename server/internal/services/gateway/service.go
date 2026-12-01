@@ -48,7 +48,7 @@ func (s *Service) handleSubscribeChannel(session *Session, event Event) error {
 	}
 
 	s.hub.SetChannel(session, input.ChannelID)
-	subscribed, err := NewEvent(EventChannelSubscribed, ChannelSubscribedEvent{ChannelID: input.ChannelID})
+	subscribed, err := NewEvent(EventChannelSubscribed, ChannelSubscribedEvent(input))
 	if err != nil {
 		return err
 	}

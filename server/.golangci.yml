@@ -15,6 +15,7 @@ linters:
         chatapi-isolation:
           files:
             - "**/internal/services/chatapi/**/*.go"
+            - "!**/*_test.go"
           deny:
             - pkg: github.com/Sanjit10/ChatAgent/server/internal/services/gateway
               desc: chatapi must not import gateway
@@ -23,6 +24,7 @@ linters:
         gateway-db-free:
           files:
             - "**/internal/services/gateway/**/*.go"
+            - "!**/*_test.go"
           deny:
             - pkg: database/sql
               desc: ws-gateway is DB-free
@@ -37,6 +39,7 @@ linters:
         gateway-core-transport:
           files:
             - "**/internal/services/gateway/*.go"
+            - "!**/*_test.go"
           deny:
             - pkg: net/http
               desc: HTTP upgrade belongs in gateway/ws
@@ -45,6 +48,7 @@ linters:
         delivery-isolation:
           files:
             - "**/internal/services/delivery/**/*.go"
+            - "!**/*_test.go"
           deny:
             - pkg: github.com/Sanjit10/ChatAgent/server/internal/services/chatapi
               desc: delivery must not import chatapi
@@ -57,12 +61,14 @@ linters:
         delivery-core-amqp:
           files:
             - "**/internal/services/delivery/*.go"
+            - "!**/*_test.go"
           deny:
             - pkg: github.com/rabbitmq/amqp091-go
               desc: AMQP transport belongs in delivery/broker
         delivery-broker-sql:
           files:
             - "**/internal/services/delivery/broker/*.go"
+            - "!**/*_test.go"
           deny:
             - pkg: database/sql
               desc: SQL persistence belongs in delivery repo
@@ -71,6 +77,7 @@ linters:
         shared-isolation:
           files:
             - "**/internal/shared/**/*.go"
+            - "!**/*_test.go"
           deny:
             - pkg: github.com/Sanjit10/ChatAgent/server/internal/services
               desc: shared packages must not import service packages

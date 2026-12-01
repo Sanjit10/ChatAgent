@@ -21,21 +21,21 @@ repos:
 
       - id: server-golangci-lint-config-verify
         name: server golangci-lint config verify
-        entry: bash -c 'cd server && mise exec -- golangci-lint config verify'
+        entry: bash -c 'cd server && mise exec -- "$(mise which golangci-lint)" config verify'
         language: system
         files: '^server/\.golangci\.ya?ml$'
         pass_filenames: false
 
       - id: server-golangci-lint-fmt
         name: server golangci-lint fmt
-        entry: bash -c 'cd server && mise exec -- golangci-lint fmt'
+        entry: bash -c 'cd server && mise exec -- "$(mise which golangci-lint)" fmt'
         language: system
         files: '^server/.*\.go$'
         pass_filenames: false
 
       - id: server-golangci-lint-full
         name: server golangci-lint run
-        entry: bash -c 'cd server && mise exec -- golangci-lint run'
+        entry: bash -c 'cd server && mise exec -- "$(mise which golangci-lint)" run'
         language: system
         files: '^server/.*\.go$'
         pass_filenames: false

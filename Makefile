@@ -1,6 +1,13 @@
 .DEFAULT_GOAL := check
 
-.PHONY: build test test-server test-integration test-tui test-web vet check generate dev-up dev-down dev-status dev-logs
+MISE ?= mise
+MISE_EXEC := $(MISE) exec --
+GOLANGCI_LINT := $(shell $(MISE) which golangci-lint 2>/dev/null || echo golangci-lint)
+
+.PHONY: setup build test test-server test-integration test-tui test-web vet fmt fmt-check lint check generate dev-up dev-down dev-status dev-logs
+
+setup:
+	$(MISE) install
 
 build:
 	cd server && go build ./cmd/...
@@ -25,7 +32,16 @@ vet:
 	cd server && go vet ./... && go vet -tags=integration ./...
 	cd clients/tui && go vet ./...
 
-check: vet test
+fmt:
+	cd server && $(MISE_EXEC) "$(GOLANGCI_LINT)" fmt
+
+fmt-check:
+	cd server && $(MISE_EXEC) "$(GOLANGCI_LINT)" fmt --diff
+
+lint:
+	cd server && $(MISE_EXEC) "$(GOLANGCI_LINT)" config verify && $(MISE_EXEC) "$(GOLANGCI_LINT)" run
+
+check: vet fmt-check lint test
 	cd server && go mod tidy -diff
 
 generate:
