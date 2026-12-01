@@ -1,0 +1,18 @@
+# binary
+ChatTUI
+
+# build artifacts
+*.exe
+*.out
+
+# env / secrets
+.env
+*.env
+
+# editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*.log
+*/data.json
