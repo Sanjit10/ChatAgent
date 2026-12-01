@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#070d0a" />
+    <title>Sign in | Musak</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
+
+    <main id="main-content" class="app-shell">
+      <!-- Authentication View -->
+      <section class="auth-shell" id="auth-view" aria-labelledby="auth-heading">
+        <div class="auth-card">
+          <header class="auth-header">
+            <div class="brand-lockup">
+              <span class="brand-mark" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none">
+                  <path
+                    d="M4.5 18V6h3l4.5 6.8L16.5 6h3v12h-2.7v-7.2L12.8 17h-1.6l-4-6.2V18H4.5Z"
+                    fill="currentColor"
+                  />
+                </svg>
+              </span>
+              <div>
+                <p class="eyebrow">Musak Messaging</p>
+                <h1 id="auth-heading" tabindex="-1">Sign in to Musak</h1>
+              </div>
+            </div>
+
+            <div class="header-actions">
+              <span class="status-pill" id="auth-status" data-state="offline" role="status">
+                <span class="status-glyph" aria-hidden="true"></span>
+                <span id="auth-status-text">Offline</span>
+              </span>
+              <button
+                type="button"
+                class="btn btn-ghost btn-icon"
+                data-open-settings
+                aria-label="Configure server endpoints"
+              >
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="3"></circle>
+                  <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"></path>
+                </svg>
+                <span class="btn-label">Servers</span>
+              </button>
+            </div>
+          </header>
+
+          <div class="auth-tabs" id="auth-tablist" role="tablist" aria-label="Authentication mode">
+            <button
+              type="button"
+              class="auth-tab"
+              id="login-tab"
+              role="tab"
+              aria-selected="true"
+              tabindex="0"
+            >
+              Sign in
+            </button>
+            <button
+              type="button"
+              class="auth-tab"
+              id="signup-tab"
+              role="tab"
+              aria-selected="false"
+              tabindex="-1"
+            >
+              Create account
+            </button>
+          </div>
+
+          <div class="tab-panels">
+            <div class="tab-panel" id="login-panel" role="tabpanel" aria-labelledby="login-tab">
+              <form class="stack-form" id="login-form" method="post" aria-labelledby="login-tab">
+                <div class="field">
+                  <label for="login-email">Email address</label>
+                  <span id="login-email-hint" class="field-hint">Use the email registered with your Musak account.</span>
+                  <input
+                    id="login-email"
+                    name="email"
+                    type="email"
+                    inputmode="email"
+                    autocomplete="username"
+                    spellcheck="false"
+                    enterkeyhint="next"
+                    placeholder="you@example.com"
+                    aria-describedby="login-email-hint"
+                    data-error="login-email-error"
+                    required
+                  />
+                  <p id="login-email-error" class="field-error">
+                    <span class="error-prefix" role="img" aria-label="Error">!</span>
+                    Enter a valid email address such as you@example.com.
+                  </p>
+                </div>
+
+                <div class="field">
+                  <label for="login-password">Password</label>
+                  <div class="password-wrap">
+                    <input
+                      id="login-password"
+                      name="password"
+                      type="password"
+                      autocomplete="current-password"
+                      enterkeyhint="done"
+                      data-error="login-password-error"
+                      required
+                    />
+                    <button
+                      type="button"
+                      class="password-toggle"
+                      data-password-toggle="login-password"
+                      aria-pressed="false"
+                      aria-label="Show password"
+                    >
+                      <span class="toggle-text-show">Show</span>
+                      <span class="toggle-text-hide">Hide</span>
+                    </button>
+                  </div>
+                  <p id="login-password-error" class="field-error">
+                    <span class="error-prefix" role="img" aria-label="Error">!</span>
+                    Enter your account password.
+                  </p>
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-full">Sign in &amp; connect</button>
+              </form>
+            </div>
+
+            <div class="tab-panel" id="signup-panel" role="tabpanel" aria-labelledby="signup-tab" hidden>
+              <form class="stack-form" id="signup-form" method="post" aria-labelledby="signup-tab">
+                <div class="field">
+                  <label for="signup-username">Display handle</label>
+                  <span id="signup-username-hint" class="field-hint">Shown next to your messages in channels.</span>
+                  <input
+                    id="signup-username"
+                    name="user_name"
+                    type="text"
+                    autocomplete="username"
+                    autocorrect="off"
+                    autocapitalize="none"
+                    spellcheck="false"
+                    enterkeyhint="next"
+                    placeholder="alice"
+                    aria-describedby="signup-username-hint"
+                    data-error="signup-username-error"
+                    required
+                  />
+                  <p id="signup-username-error" class="field-error">
+                    <span class="error-prefix" role="img" aria-label="Error">!</span>
+                    Enter a display handle.
+                  </p>
+                </div>
+
+                <div class="field">
+                  <label for="signup-email">Email address</label>
+                  <span id="signup-email-hint" class="field-hint">Format: you@example.com</span>
+                  <input
+                    id="signup-email"
+                    name="email"
+                    type="email"
+                    inputmode="email"
+                    autocomplete="email"
+                    spellcheck="false"
+                    enterkeyhint="next"
+                    placeholder="you@example.com"
+                    aria-describedby="signup-email-hint"
+                    data-error="signup-email-error"
+                    required
+                  />
+                  <p id="signup-email-error" class="field-error">
+                    <span class="error-prefix" role="img" aria-label="Error">!</span>
+                    Enter a valid email address.
+                  </p>
+                </div>
+
+                <div class="field">
+                  <label for="signup-password">Password</label>
+                  <div class="password-wrap">
+                    <input
+                      id="signup-password"
+                      name="password"
+                      type="password"
+                      autocomplete="new-password"
+                      enterkeyhint="done"
+                      data-error="signup-password-error"
+                      required
+                    />
+                    <button
+                      type="button"
+                      class="password-toggle"
+                      data-password-toggle="signup-password"
+                      aria-pressed="false"
+                      aria-label="Show password"
+                    >
+                      <span class="toggle-text-show">Show</span>
+                      <span class="toggle-text-hide">Hide</span>
+                    </button>
+                  </div>
+                  <p id="signup-password-error" class="field-error">
+                    <span class="error-prefix" role="img" aria-label="Error">!</span>
+                    Enter a password for your new account.
+                  </p>
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-full">Create account</button>
+              </form>
+            </div>
+          </div>
+
+          <footer class="auth-footer">
+            <output class="auth-log" id="auth-log" data-tone="neutral" aria-live="polite">
+              Ready to connect.
+            </output>
+            <p class="endpoint-summary">
+              <span>Endpoints:</span>
+              <code id="auth-endpoint-preview">https://localhost:8060 · wss://localhost:8080</code>
+            </p>
+          </footer>
+        </div>
+      </section>
+
+      <!-- Authenticated Chat Workspace -->
+      <section class="chat-shell" id="chat-view" aria-labelledby="room-label" hidden>
+        <header class="chat-header">
+          <div class="chat-header-start">
+            <button
+              type="button"
+              class="btn btn-ghost btn-icon drawer-trigger"
+              id="drawer-open-button"
+              aria-label="Open channels and session controls"
+              aria-controls="chat-sidebar"
+              aria-expanded="false"
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <path d="M4 7h16M4 12h16M4 17h16"></path>
+              </svg>
+              <span class="btn-label">Controls</span>
+            </button>
+
+            <div class="room-title-group">
+              <p class="eyebrow" id="user-label">Not signed in</p>
+              <div class="room-heading-row">
+                <span class="room-prefix" aria-hidden="true">#</span>
+                <h1 id="room-label" tabindex="-1">general</h1>
+              </div>
+            </div>
+          </div>
+
+          <div class="chat-header-end" aria-label="Connection and session status">
+            <span class="status-pill" id="token-status" data-state="missing" role="status">
+              <span class="status-glyph" aria-hidden="true"></span>
+              <span id="token-status-text">Token missing</span>
+            </span>
+            <span class="status-pill" id="connection-status" data-state="closed" role="status">
+              <span class="status-glyph" aria-hidden="true"></span>
+              <span id="connection-status-text">WS closed</span>
+            </span>
+            <button
+              type="button"
+              class="btn btn-ghost btn-icon"
+              data-open-settings
+              aria-label="Configure server endpoints"
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="3"></circle>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"></path>
+              </svg>
+              <span class="visually-hidden">Server settings</span>
+            </button>
+          </div>
+        </header>
+
+        <div class="workspace">
+          <aside class="sidebar" id="chat-sidebar" aria-label="Channels and session">
+            <div class="sidebar-sheet">
+              <div class="sidebar-mobile-header">
+                <h2 class="sidebar-mobile-title">Channels &amp; Session</h2>
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-icon"
+                  id="drawer-close-button"
+                  aria-label="Close controls drawer"
+                >
+                  <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                    <path d="M18 6 6 18M6 6l12 12"></path>
+                  </svg>
+                </button>
+              </div>
+
+              <section class="sidebar-card" aria-labelledby="channels-heading">
+                <h2 class="section-title" id="channels-heading">Channels</h2>
+                <form class="room-form" id="room-form">
+                  <div class="field">
+                    <label for="room-input">Join or create channel</label>
+                    <div class="input-with-prefix">
+                      <span class="input-prefix" aria-hidden="true">#</span>
+                      <input
+                        id="room-input"
+                        name="room"
+                        type="text"
+                        value="general"
+                        autocomplete="off"
+                        autocorrect="off"
+                        autocapitalize="none"
+                        spellcheck="false"
+                        enterkeyhint="go"
+                      />
+                    </div>
+                  </div>
+                  <button type="submit" class="btn btn-secondary btn-full">Switch channel</button>
+                </form>
+
+                <nav aria-label="Recent channels">
+                  <p class="subsection-label">Recent channels</p>
+                  <ul class="room-list" id="recent-rooms-list" role="list"></ul>
+                </nav>
+              </section>
+
+              <section class="sidebar-card" aria-labelledby="session-heading">
+                <h2 class="section-title" id="session-heading">Session</h2>
+                <dl class="session-metrics">
+                  <div class="metric-row">
+                    <dt>Access expires</dt>
+                    <dd id="access-expiry">Unknown</dd>
+                  </div>
+                  <div class="metric-row">
+                    <dt>Remaining</dt>
+                    <dd id="access-remaining">—</dd>
+                  </div>
+                  <div class="metric-row">
+                    <dt>Channel ID</dt>
+                    <dd><code id="channel-id-label">unresolved</code></dd>
+                  </div>
+                </dl>
+
+                <div class="session-actions">
+                  <button type="button" class="btn btn-secondary" id="refresh-button">Refresh token</button>
+                  <button type="button" class="btn btn-secondary" id="reconnect-button">Reconnect WS</button>
+                  <button type="button" class="btn btn-danger" id="logout-button">Revoke &amp; sign out</button>
+                </div>
+              </section>
+            </div>
+          </aside>
+
+          <section class="chat-pane" id="chat-main-pane" aria-label="Messages">
+            <div class="messages-viewport">
+              <div class="messages-scroll" id="messages-scroll">
+                <div class="messages-empty" id="messages-empty">
+                  <p class="empty-title">No messages yet</p>
+                  <p class="empty-subtitle">Messages sent to this channel will appear here in real time.</p>
+                </div>
+                <ol
+                  class="message-list"
+                  id="messages"
+                  role="log"
+                  aria-live="polite"
+                  aria-relevant="additions"
+                ></ol>
+              </div>
+
+              <button
+                type="button"
+                class="btn btn-secondary jump-latest"
+                id="jump-latest-button"
+                hidden
+              >
+                Jump to latest
+              </button>
+            </div>
+
+            <form class="composer" id="message-form">
+              <label class="visually-hidden" for="message-input">Message</label>
+              <div class="composer-input-row">
+                <textarea
+                  id="message-input"
+                  name="message"
+                  class="composer-input"
+                  rows="1"
+                  placeholder="Write a message…"
+                  aria-describedby="composer-hint"
+                  enterkeyhint="send"
+                  required
+                ></textarea>
+                <button type="submit" class="btn btn-primary composer-send">Send</button>
+              </div>
+              <div class="composer-meta">
+                <span id="composer-hint" class="composer-hint">
+                  <kbd>Enter</kbd> to send · <kbd>Shift</kbd>+<kbd>Enter</kbd> for new line
+                </span>
+                <span id="byte-counter" class="byte-counter" data-state="ok" aria-live="off">0 / 4096 B</span>
+              </div>
+            </form>
+          </section>
+        </div>
+      </section>
+    </main>
+
+    <!-- Native Modal Dialog for Endpoint Configuration -->
+    <dialog
+      id="settings-dialog"
+      class="modal-dialog"
+      closedby="any"
+      aria-labelledby="settings-dialog-title"
+    >
+      <div class="dialog-surface">
+        <header class="dialog-header">
+          <div>
+            <p class="eyebrow">Connection settings</p>
+            <h1 id="settings-dialog-title">Server endpoints</h1>
+          </div>
+          <button
+            type="button"
+            class="btn btn-ghost btn-icon"
+            id="settings-cancel-button"
+            aria-label="Close server settings"
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path d="M18 6 6 18M6 6l12 12"></path>
+            </svg>
+          </button>
+        </header>
+
+        <form class="stack-form" id="settings-form">
+          <div class="field">
+            <label for="settings-auth-url">Auth API URL</label>
+            <span id="settings-auth-hint" class="field-hint">HTTPS origin for user-management (e.g. https://localhost:8060).</span>
+            <input
+              id="settings-auth-url"
+              name="authBaseUrl"
+              type="url"
+              inputmode="url"
+              spellcheck="false"
+              aria-describedby="settings-auth-hint"
+              required
+              autofocus
+            />
+          </div>
+
+          <div class="field">
+            <label for="settings-ws-url">WebSocket Gateway URL</label>
+            <span id="settings-ws-hint" class="field-hint">WSS origin for ws-management (e.g. wss://localhost:8080).</span>
+            <input
+              id="settings-ws-url"
+              name="wsBaseUrl"
+              type="url"
+              inputmode="url"
+              spellcheck="false"
+              aria-describedby="settings-ws-hint"
+              required
+            />
+          </div>
+
+          <div class="field">
+            <label for="settings-default-room">Default channel</label>
+            <input
+              id="settings-default-room"
+              name="defaultRoom"
+              type="text"
+              autocorrect="off"
+              autocapitalize="none"
+              spellcheck="false"
+              required
+            />
+          </div>
+
+          <p id="settings-error" class="dialog-error" role="alert" hidden></p>
+
+          <footer class="dialog-actions">
+            <button type="button" class="btn btn-ghost" id="settings-reset-button">Reset defaults</button>
+            <button type="submit" class="btn btn-primary">Save endpoints</button>
+          </footer>
+        </form>
+      </div>
+    </dialog>
+  </body>
+</html>
