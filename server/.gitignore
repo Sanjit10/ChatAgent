@@ -1,0 +1,5 @@
+CLAUDE.md
+.env
+.run/
+.tmp/
+**/secrets/**
