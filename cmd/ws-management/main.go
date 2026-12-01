@@ -31,21 +31,31 @@ func run() (err error) {
 	if err != nil {
 		return err
 	}
+
+	// Context root
 	signalCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+
+	// context with cancel
 	ctx, cancel := context.WithCancel(signalCtx)
 	defer cancel()
+
+	// db conneciton
 	db, err := sql.Open("postgres", appConfig.DatabaseURL)
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, db.Close()) }()
+
+	// context with timeout for db conneciton
 	readyCtx, readyCancel := context.WithTimeout(ctx, 5*time.Second)
 	err = db.PingContext(readyCtx)
 	readyCancel()
 	if err != nil {
 		return err
 	}
+
+	// RabbitMQ connection
 	conn, err := rabbitmq.NewConnection(appConfig.RabbitURL)
 	if err != nil {
 		return err
@@ -55,12 +65,11 @@ func run() (err error) {
 			err = errors.Join(err, closeErr)
 		}
 	}()
-	manager, err := gateway.NewManager(ctx, store.New(db), appConfig.JWTSecret, conn)
+	manager, err := gateway.NewManager(ctx, store.New(db), appConfig.JWTSecret, conn, appConfig.AllowedOrigins)
 	if err != nil {
 		return err
 	}
 	mux := http.NewServeMux()
-	mux.Handle("/", http.FileServer(http.Dir(appConfig.WebRoot)))
 	mux.HandleFunc("/ws", manager.ServeWS)
 	server := &http.Server{Addr: appConfig.Addr, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	finished := make(chan error, 2)

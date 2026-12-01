@@ -11,8 +11,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -71,7 +69,7 @@ func startDelivery(t *testing.T, db *sql.DB, brokerURL string) {
 func startGateway(t *testing.T, db *sql.DB, secret, brokerURL string) *httptest.Server {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
-	manager, err := gateway.NewManager(ctx, store.New(db), secret, connectBroker(t, brokerURL))
+	manager, err := gateway.NewManager(ctx, store.New(db), secret, connectBroker(t, brokerURL), []string{"https://localhost:5173"})
 	if err != nil {
 		cancel()
 		t.Fatal(err)
@@ -147,7 +145,7 @@ func connectSocket(t *testing.T, server *httptest.Server, token string) *websock
 	t.Helper()
 	transport := server.Client().Transport.(*http.Transport)
 	dialer := websocket.Dialer{TLSClientConfig: transport.TLSClientConfig.Clone(), HandshakeTimeout: 5 * time.Second}
-	header := http.Header{"Origin": []string{"https://localhost:8080"}}
+	header := http.Header{"Origin": []string{"https://localhost:5173"}}
 	connection, response, err := dialer.DialContext(t.Context(), "wss"+strings.TrimPrefix(server.URL, "https")+"/ws?token="+token, header)
 	if response != nil && response.Body != nil {
 		if err := response.Body.Close(); err != nil {
@@ -224,32 +222,6 @@ func persistedEvent(t *testing.T, event gateway.Event) message.MessagePersisted 
 		t.Fatal(err)
 	}
 	return persisted
-}
-
-func checkBrowserDisplay(t *testing.T, events []gateway.Event) {
-	t.Helper()
-	helper := filepath.Join(testsupport.RepositoryRoot(t), "web", "test-client", "app_test_helpers.cjs")
-	body, err := json.Marshal(events)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
-	command := exec.CommandContext(ctx, "node", "-e", `
-const assert = require("node:assert/strict");
-const vm = require("node:vm");
-const { browser } = require(process.argv[1]);
-const app = browser();
-for (const event of JSON.parse(require("node:fs").readFileSync(0, "utf8"))) {
-  vm.runInContext("routeEvent(" + JSON.stringify(event) + ")", app.context);
-}
-assert.equal(app.messages.length, 1, "broker replays duplicated browser display");
-assert.match(app.messages[0], /alice: hello across gateways/);
-`, helper)
-	command.Stdin = bytes.NewReader(body)
-	if output, err := command.CombinedOutput(); err != nil {
-		t.Fatalf("browser renderer replay check: %v\n%s", err, output)
-	}
 }
 
 func TestAuthenticatedDurableChatAcrossGateways(t *testing.T) {
@@ -345,7 +317,9 @@ func TestAuthenticatedDurableChatAcrossGateways(t *testing.T) {
 	if duplicate.MessageID != persisted.MessageID {
 		t.Fatal("persisted replay changed the browser deduplication key")
 	}
-	checkBrowserDisplay(t, browserEvents)
+	if len(browserEvents) != 3 {
+		t.Fatalf("replayed live events = %d; want 3", len(browserEvents))
+	}
 	if err := otherRoom.SetReadDeadline(time.Now().Add(300 * time.Millisecond)); err != nil {
 		t.Fatal(err)
 	}

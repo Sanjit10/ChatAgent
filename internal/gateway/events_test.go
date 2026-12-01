@@ -3,6 +3,8 @@ package gateway
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -137,5 +139,26 @@ func TestFanoutRoomStateAndRemovalAreRaceSafe(t *testing.T) {
 	work.Wait()
 	if len(manager.clients) != 0 {
 		t.Fatal("clients remained after concurrent removal")
+	}
+}
+
+func TestCheckOriginMatchesConfiguredAllowlist(t *testing.T) {
+	manager := &Manager{allowedOrigins: []string{"https://localhost:5173", "http://localhost:5173"}}
+
+	allowedReq := httptest.NewRequest(http.MethodGet, "/ws", nil)
+	allowedReq.Header.Set("Origin", "https://localhost:5173")
+	if !manager.checkOrigin(allowedReq) {
+		t.Fatal("expected configured origin to be allowed")
+	}
+
+	deniedReq := httptest.NewRequest(http.MethodGet, "/ws", nil)
+	deniedReq.Header.Set("Origin", "https://evil.example")
+	if manager.checkOrigin(deniedReq) {
+		t.Fatal("expected unconfigured origin to be rejected")
+	}
+
+	emptyReq := httptest.NewRequest(http.MethodGet, "/ws", nil)
+	if manager.checkOrigin(emptyReq) {
+		t.Fatal("expected missing origin header to be rejected")
 	}
 }

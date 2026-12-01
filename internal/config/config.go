@@ -3,33 +3,35 @@ package config
 import (
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/joho/godotenv"
 )
 
 const (
-	defaultTLSCertFile = "./secrets/server.crt"
-	defaultTLSKeyFile  = "./secrets/server.key"
-	defaultWebRoot     = "./web/test-client"
+	defaultTLSCertFile    = "./secrets/server.crt"
+	defaultTLSKeyFile     = "./secrets/server.key"
+	defaultAllowedOrigins = "https://localhost:5173,http://localhost:5173,https://localhost:4173,http://localhost:4173"
 )
 
 type UserManagement struct {
-	DatabaseURL  string
-	JWTSecret    string
-	PublicAddr   string
-	InternalAddr string
-	TLSCertFile  string
-	TLSKeyFile   string
+	DatabaseURL    string
+	JWTSecret      string
+	PublicAddr     string
+	InternalAddr   string
+	TLSCertFile    string
+	TLSKeyFile     string
+	AllowedOrigins []string
 }
 
 type WebSocket struct {
-	DatabaseURL string
-	RabbitURL   string
-	JWTSecret   string
-	Addr        string
-	TLSCertFile string
-	TLSKeyFile  string
-	WebRoot     string
+	DatabaseURL    string
+	RabbitURL      string
+	JWTSecret      string
+	Addr           string
+	TLSCertFile    string
+	TLSKeyFile     string
+	AllowedOrigins []string
 }
 
 type MessageDelivery struct {
@@ -46,12 +48,13 @@ func LoadUserManagement() (UserManagement, error) {
 	}
 
 	return UserManagement{
-		DatabaseURL:  values["MUSAK_DB_URL"],
-		JWTSecret:    values["JWT_SECRET"],
-		PublicAddr:   values["EXTERNAL_USR_MGMT_PROT"],
-		InternalAddr: values["INTERNAL_USR_MGMT_PROT"],
-		TLSCertFile:  valueOrDefault("TLS_CERT_FILE", defaultTLSCertFile),
-		TLSKeyFile:   valueOrDefault("TLS_KEY_FILE", defaultTLSKeyFile),
+		DatabaseURL:    values["MUSAK_DB_URL"],
+		JWTSecret:      values["JWT_SECRET"],
+		PublicAddr:     values["EXTERNAL_USR_MGMT_PROT"],
+		InternalAddr:   values["INTERNAL_USR_MGMT_PROT"],
+		TLSCertFile:    valueOrDefault("TLS_CERT_FILE", defaultTLSCertFile),
+		TLSKeyFile:     valueOrDefault("TLS_KEY_FILE", defaultTLSKeyFile),
+		AllowedOrigins: parseCSV(valueOrDefault("ALLOWED_ORIGINS", defaultAllowedOrigins)),
 	}, nil
 }
 
@@ -64,13 +67,13 @@ func LoadWebSocket() (WebSocket, error) {
 	}
 
 	return WebSocket{
-		DatabaseURL: values["MUSAK_DB_URL"],
-		RabbitURL:   values["RABBITMQ_CON_URL"],
-		JWTSecret:   values["JWT_SECRET"],
-		Addr:        values["WS_PORT"],
-		TLSCertFile: valueOrDefault("TLS_CERT_FILE", defaultTLSCertFile),
-		TLSKeyFile:  valueOrDefault("TLS_KEY_FILE", defaultTLSKeyFile),
-		WebRoot:     valueOrDefault("TEST_FRONTEND_DIR", defaultWebRoot),
+		DatabaseURL:    values["MUSAK_DB_URL"],
+		RabbitURL:      values["RABBITMQ_CON_URL"],
+		JWTSecret:      values["JWT_SECRET"],
+		Addr:           values["WS_PORT"],
+		TLSCertFile:    valueOrDefault("TLS_CERT_FILE", defaultTLSCertFile),
+		TLSKeyFile:     valueOrDefault("TLS_KEY_FILE", defaultTLSKeyFile),
+		AllowedOrigins: parseCSV(valueOrDefault("ALLOWED_ORIGINS", defaultAllowedOrigins)),
 	}, nil
 }
 
@@ -109,4 +112,15 @@ func valueOrDefault(key, fallback string) string {
 		return value
 	}
 	return fallback
+}
+
+func parseCSV(raw string) []string {
+	parts := strings.Split(raw, ",")
+	values := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if trimmed := strings.TrimSpace(part); trimmed != "" {
+			values = append(values, trimmed)
+		}
+	}
+	return values
 }

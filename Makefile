@@ -3,7 +3,7 @@
 MISE ?= mise
 MISE_EXEC := $(MISE) exec --
 
-.PHONY: setup versions build check fmt fmt-check generate hooks lint pre-commit test test-browser test-integration tidy tidy-check vet
+.PHONY: setup versions build check fmt fmt-check generate hooks lint pre-commit test test-integration tidy tidy-check vet
 
 setup:
 	$(MISE) install go golangci-lint pre-commit sqlc node
@@ -30,10 +30,7 @@ lint:
 test:
 	$(MISE_EXEC) go test ./...
 
-test-browser:
-	$(MISE_EXEC) node --test web/test-client/app_test.cjs
-
-test-integration: test-browser
+test-integration:
 	$(MISE_EXEC) go test -tags=integration -count=1 -timeout=5m -v ./...
 
 vet:
@@ -45,7 +42,7 @@ tidy:
 tidy-check:
 	$(MISE_EXEC) go mod tidy -diff
 
-check: tidy-check fmt-check lint vet test test-browser
+check: tidy-check fmt-check lint vet test
 
 generate:
 	$(MISE_EXEC) sqlc generate

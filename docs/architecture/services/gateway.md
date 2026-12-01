@@ -21,7 +21,8 @@ The gateway owns long-lived ingestion and per-instance fan-out channels. Its syn
 live consumer uses prefetch one to bound unacknowledged deliveries. On shutdown the process
 cancels service work and stops HTTP intake, joins the consumer, closes and joins WebSocket workers,
 closes publishing channels, then closes the RabbitMQ connection and database pool.
-The process also hosts the browser development client from `web/test-client/`.
+Web UI assets are served independently by the standalone `ChatWebUI` project, whose origins are
+validated against `ALLOWED_ORIGINS`.
 
 ## Feature boundaries
 

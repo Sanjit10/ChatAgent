@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"log"
 	"net/http"
+	"slices"
 
 	auth "github.com/Sanjit10/ChatServer/internal/auth"
 	"github.com/Sanjit10/ChatServer/internal/config"
@@ -12,7 +13,7 @@ import (
 	_ "github.com/lib/pq"
 )
 
-func setupAPIs(db *sql.DB, jwtSecret string) (http.Handler, http.Handler) {
+func setupAPIs(db *sql.DB, jwtSecret string, allowedOrigins []string) (http.Handler, http.Handler) {
 	dbQueries := database.New(db)
 	authHandler := auth.NewHandler(dbQueries, jwtSecret)
 
@@ -25,14 +26,18 @@ func setupAPIs(db *sql.DB, jwtSecret string) (http.Handler, http.Handler) {
 	privateMux := http.NewServeMux()
 	privateMux.HandleFunc("GET /health", handlerReadiness)
 
-	return withCORS(publicMux), privateMux
+	return withCORS(publicMux, allowedOrigins), privateMux
 }
 
-func withCORS(next http.Handler) http.Handler {
+func withCORS(next http.Handler, allowedOrigins []string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", "https://localhost:8080")
-		w.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
+		origin := r.Header.Get("Origin")
+		if origin != "" && slices.Contains(allowedOrigins, origin) {
+			w.Header().Set("Access-Control-Allow-Origin", origin)
+			w.Header().Add("Vary", "Origin")
+			w.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
+		}
 
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
@@ -67,7 +72,7 @@ func main() {
 	}()
 
 	// setupRoutes
-	publicMux, privateMux := setupAPIs(db, appConfig.JWTSecret)
+	publicMux, privateMux := setupAPIs(db, appConfig.JWTSecret, appConfig.AllowedOrigins)
 
 	// setup servers
 	bctx := context.Background()

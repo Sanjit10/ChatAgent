@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"slices"
 	"sync"
 
 	"github.com/Sanjit10/ChatServer/internal/message"
@@ -19,11 +20,6 @@ import (
 
 var ErrEventNotSupported = errors.New("unsupported event type")
 
-var websocketUpgrader = websocket.Upgrader{
-	CheckOrigin:    func(r *http.Request) bool { return r.Header.Get("Origin") == "https://localhost:8080" },
-	ReadBufferSize: 1024, WriteBufferSize: 1024,
-}
-
 type Store interface {
 	GetUserByID(context.Context, uuid.UUID) (store.User, error)
 	GetOrCreateChannel(context.Context, string) (store.Channel, error)
@@ -32,19 +28,20 @@ type Store interface {
 
 type Manager struct {
 	sync.RWMutex
-	clients   ClientList
-	handlers  map[string]EventHandler
-	dbQ       Store
-	jwtSecret string
-	publisher *rabbitmq.IngestionPublisher
-	consumer  *rabbitmq.Consumer
-	ctx       context.Context
-	cancel    context.CancelFunc
-	closing   bool
-	writers   sync.WaitGroup
+	clients        ClientList
+	handlers       map[string]EventHandler
+	dbQ            Store
+	jwtSecret      string
+	allowedOrigins []string
+	publisher      *rabbitmq.IngestionPublisher
+	consumer       *rabbitmq.Consumer
+	ctx            context.Context
+	cancel         context.CancelFunc
+	closing        bool
+	writers        sync.WaitGroup
 }
 
-func NewManager(ctx context.Context, queries Store, jwtSecret string, conn *amqp.Connection) (*Manager, error) {
+func NewManager(ctx context.Context, queries Store, jwtSecret string, conn *amqp.Connection, allowedOrigins []string) (*Manager, error) {
 	publisher, err := rabbitmq.NewIngestionPublisher(conn)
 	if err != nil {
 		return nil, err
@@ -56,9 +53,15 @@ func NewManager(ctx context.Context, queries Store, jwtSecret string, conn *amqp
 	ctx, cancel := context.WithCancel(ctx)
 	return &Manager{
 		clients: make(ClientList), dbQ: queries, jwtSecret: jwtSecret,
-		publisher: publisher, consumer: consumer, ctx: ctx, cancel: cancel,
+		allowedOrigins: slices.Clone(allowedOrigins),
+		publisher:      publisher, consumer: consumer, ctx: ctx, cancel: cancel,
 		handlers: map[string]EventHandler{EventSendMessage: SendMessageHandler, EventChangeRoom: ChatRoomHandler},
 	}, nil
+}
+
+func (m *Manager) checkOrigin(r *http.Request) bool {
+	origin := r.Header.Get("Origin")
+	return origin != "" && slices.Contains(m.allowedOrigins, origin)
 }
 
 func (m *Manager) routeEvent(event Event, client *Client) error {
@@ -84,7 +87,12 @@ func (m *Manager) ServeWS(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "user not found", http.StatusUnauthorized)
 		return
 	}
-	connection, err := websocketUpgrader.Upgrade(w, r, nil)
+	upgrader := websocket.Upgrader{
+		CheckOrigin:     m.checkOrigin,
+		ReadBufferSize:  1024,
+		WriteBufferSize: 1024,
+	}
+	connection, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		log.Printf("upgrade WebSocket: %v", err)
 		return

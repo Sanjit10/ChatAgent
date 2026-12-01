@@ -26,7 +26,6 @@ internal/
 db/
   migrations/             PostgreSQL migrations
   queries/                sqlc queries
-web/test-client/          Browser development client and rendering tests
 tests/integration/        Cross-service HTTP/WebSocket proofs
 scripts/                  Local process orchestration
 ```
@@ -62,7 +61,7 @@ standard golangci-lint suite. Run the same checks across the whole repository at
 make pre-commit
 ```
 
-For module tidiness, formatting, lint, vet, Go tests, and browser-script tests without pre-commit:
+For module tidiness, formatting, lint, vet, and Go tests without pre-commit:
 
 ```bash
 make check
@@ -79,8 +78,7 @@ without starting services.
 
 ```bash
 make test                 # Go package tests; no external services
-make test-browser         # Real browser script with a Node DOM fixture; no services
-make test-integration     # Browser tests plus owned PostgreSQL/RabbitMQ integration flows
+make test-integration     # Owned PostgreSQL/RabbitMQ integration flows
 ```
 
 Integration tests require the mise-managed tools and an accessible local Linux Docker daemon.
@@ -92,8 +90,8 @@ volume is used. Startup/readiness failures fail clearly rather than skip.
 
 Tests cover broker topology/routing, transactional rollback/idempotency, settlement and
 cancellation, atomic channel joins, and the HTTPS/WSS live path across two gateways.
-Replayed live frames pass through the actual browser script in a Node DOM fixture; this is
-not a full graphical-browser or load test. For race-sensitive verification:
+Browser UI and rendering deduplication tests live in the standalone sibling `../ChatWebUI`
+project. For race-sensitive verification:
 
 ```bash
 mise exec -- go test -race ./...
@@ -187,11 +185,12 @@ Services load `.env` without overriding existing environment variables. Required
 | Auth | `EXTERNAL_USR_MGMT_PROT`, `INTERNAL_USR_MGMT_PROT` |
 | Gateway | `WS_PORT` |
 
-The browser defaults to auth at `https://localhost:8060`; gateway origin and auth CORS rules
-expect `https://localhost:8080`. Changing local ports requires reconciling those settings.
+The standalone web client (`../ChatWebUI`) defaults to auth at `https://localhost:8060` and
+gateway WebSockets at `wss://localhost:8080`. Both `user-management` CORS and `ws-management`
+origin checks allow comma-separated origins configured via `ALLOWED_ORIGINS`.
 
-These path overrides are optional:
+These overrides are optional:
 
 - `TLS_CERT_FILE` (default `./secrets/server.crt`)
 - `TLS_KEY_FILE` (default `./secrets/server.key`)
-- `TEST_FRONTEND_DIR` (default `./web/test-client`)
+- `ALLOWED_ORIGINS` (default `https://localhost:5173,http://localhost:5173,https://localhost:4173,http://localhost:4173`)
