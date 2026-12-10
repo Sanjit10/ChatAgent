@@ -4,15 +4,23 @@
 
 ## Test-first implementation
 
-See a test fail for the expected reason on unchanged code, then make it pass. Test observable
-behavior, not incidental internals. If no seam exercises the behavior, report the blocker.
-Follow [test placement and verification rules](testing/README.md).
+1. **Name the regression.** State the agreed behavior and what a caller could observe if it
+   broke: a result, an error, or a side effect promised by the contract.
+2. **Choose the test.** Use the smallest existing boundary that exercises that behavior. Follow
+   [test placement and verification rules](testing/README.md). If no seam exercises it, report
+   the blocker. Add or change a test only if its assertion would catch a meaningful regression.
+   Coverage gaps and surviving mutants are leads, not reasons by themselves. For example, test
+   that a page includes its last result; don't assert the value of a private loop counter.
+3. **See red.** Run the test on unchanged code. Confirm it fails for the expected reason, not
+   because the fixture or environment is broken.
+4. **See green.** Make the smallest fix or feature change and rerun the same test.
 
 ## Readability check
 
-Name the existing code path that should own the rule before editing. After green, remove
-probes and unrelated cleanup. Justify new rules, state, wrappers, or config that the existing
-path can't handle; keep required validation and error handling.
+1. Before editing, name the existing code path that should own the rule.
+2. After tests pass, remove temporary probes and drop unrelated cleanup from the diff.
+3. Review new rules, state, wrappers, and config. Keep only what the existing path can't handle,
+   without removing required validation or error handling.
 
 ## Change boundaries
 

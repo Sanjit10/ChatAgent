@@ -5,7 +5,7 @@ Then follow only the documentation branches relevant to the task.
 
 | Need | Start here |
 | --- | --- |
-| Run a bug fix, feature implementation, or documentation improvement/sync | [Workflows](docs/agents/workflows/CONTEXT.md) |
+| Run, verify, or explain a bug fix, feature, or documentation change | [Workflows](docs/agents/workflows/CONTEXT.md) |
 | Supporting development, documentation, or issue guidance | [Agent documentation](docs/agents/README.md) |
 | Architecture, feature design, or implementation status | [System design](docs/system-design.md) |
 | Repository layout, local setup, configuration, or commands | [Project README](README.md) |
