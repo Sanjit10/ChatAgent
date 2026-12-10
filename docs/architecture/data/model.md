@@ -2,8 +2,8 @@
 
 [Data and recovery](README.md)
 
-PostgreSQL is the durable store. The schema's source of truth is `db/migrations/`;
-queries live in `db/queries/`, with sqlc-generated Go access in `internal/store/`.
+[`server/db/migrations/`](../../../server/db/migrations/) owns the PostgreSQL schema;
+[`server/db/queries/`](../../../server/db/queries/) is the source for generated store code.
 
 | Entity | Identity | Stores / relationships |
 | --- | --- | --- |
@@ -14,16 +14,10 @@ queries live in `db/queries/`, with sqlc-generated Go access in `internal/store/
 | `channel_membership` | `(channel_id, user_id)` | Join time and channel-specific `last_connected_at` |
 | `undelivered_messages` | `(message_id, user_id)` | Outstanding delivery for one recipient |
 
-Channel names are resolved to durable channel IDs, not treated as only in-process labels.
-Message IDs identify saved messages, define canonical v1 saved order, and support the planned
-replay cursor. They are not gap-free or per-channel sequences. Unique gateway-generated
-`event_id` deduplicates broker submissions. Message creation and active-member backlog
-insertion commit together; duplicate events reuse existing rows without rebuilding backlog.
-The undelivered primary key permits only one backlog row per saved message/recipient.
-Legacy messages receive synthetic event UUIDs in the event-ID migration; new inserts require
-an explicit event ID.
+`message_id` defines canonical saved order and the planned replay cursor, not a gap-free or
+per-channel sequence. Message creation and [eligible backlog](channels.md#activity-and-recipients)
+commit together; duplicate `event_id`s reuse the message without rebuilding backlog. The
+[event-ID migration](../../../server/db/migrations/20261010000000_message_event_id.sql) backfills
+legacy rows; new inserts require an explicit ID.
 
-See [membership semantics](channels.md), [recovery](recovery.md), and
-[authentication](../services/auth.md) for how these entities are used.
-See the [project README](../../../README.md#database-code-generation) for migration/setup
-requirements and generation commands.
+See [database setup and code generation](../../../README.md#database-setup-and-code-generation).

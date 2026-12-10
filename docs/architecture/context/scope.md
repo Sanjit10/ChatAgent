@@ -19,8 +19,7 @@ These technologies are part of the project, not detours to remove for convenienc
   communication. One messaging paradigm is simpler to reason about and fits fan-out better
   than unary RPC.
 - **Redis-backed `userID -> gatewayID` routing:** replaced by per-gateway fan-out queues and
-  local filtering. An unused Redis adapter remains in `internal/platform/redis/`; Redis is
-  not an active service dependency.
+  local filtering.
 - **Gated channel membership:** no invites or approval. Membership exists for backlog
   recipients, not access control; see [channel semantics](../data/channels.md).
 - **In-process crash supervision:** rely on an external process manager rather than a

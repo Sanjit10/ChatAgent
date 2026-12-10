@@ -2,20 +2,7 @@
 
 [System design](../../system-design.md)
 
-## Communication boundaries
-
-| Path | Protocol |
-| --- | --- |
-| Client <-> authentication | HTTPS / JSON |
-| Client <-> gateway | WSS |
-| Gateway -> message delivery | RabbitMQ direct exchange |
-| Message delivery -> every gateway | RabbitMQ topic exchange with per-instance queues |
-| Services -> PostgreSQL | SQL through sqlc-generated code |
-
-## Choose a detail
-
-- [Broker topology](topology.md): exchanges, bindings, queue ownership, and delivery semantics.
-- [Message contracts](contracts.md): payload stages, validation, trusted fields, and browser results.
-- [Delivery lifecycle](delivery.md): durable ingestion, best-effort fan-out, ordering limits, and planned receipts.
-- [Messaging implementation status](../implementation/messaging.md): the connected live path,
-  verification, and remaining receipt/recovery work.
+- [Broker topology](topology.md): routing, queue ownership, and rename hazards.
+- [Broker contracts](contracts.md) and [WebSocket events](../../../contracts/ws-events.md): payloads and trust boundaries.
+- [Delivery lifecycle](delivery.md): commit, acknowledgment, ordering limits, and planned receipts.
+- [Implementation status](../implementation/messaging.md): coverage and remaining work.

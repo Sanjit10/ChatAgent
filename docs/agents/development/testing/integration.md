@@ -5,11 +5,11 @@
 ## Explicit execution
 
 - Keep package-level integration tests beside their package. Use
-  `tests/integration/<feature>/` when testing across packages or processes.
+  `server/tests/integration/<feature>/` when testing across services.
 - Gate external-service tests with `//go:build integration`. Routine test runs must not
   contact external services; the tag is a project opt-in policy, not a Go requirement.
 - Use explicit test-only configuration. Never fall back to the application's `.env`,
-  development database, or `RABBITMQ_CON_URL` for test writes.
+  development database, or `RABBITMQ_URL` for test writes.
 - An explicitly selected integration run must fail clearly if required configuration or
   dependencies are missing. Do not skip prerequisites and report the suite as passing.
 - Exercise the actual boundary: broker routing/queue lifecycle, database writes/transactions,

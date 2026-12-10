@@ -6,7 +6,9 @@ Every frame is JSON with `{ "type": string, "payload": object }`. Unknown fields
 ## Client -> Gateway
 
 ### `subscribe_channel`
-Subscribe the active WebSocket session to a resolved channel ID (obtained from `POST /api/channels/join` on `chat-api`).
+Subscribe with the nonzero UUID returned by [HTTP join](http-api.md#post-apichannelsjoin).
+Subscription changes socket routing only; the gateway does not verify channel existence or
+persist membership. HTTP join is what refreshes membership.
 ```json
 { "type": "subscribe_channel", "payload": { "channel_id": "<uuid>" } }
 ```
@@ -25,13 +27,15 @@ Submit a UTF-8 message (`1..4096` bytes, non-whitespace) to the currently subscr
 ```
 
 ### `message_accepted`
-Sent after RabbitMQ publisher confirmation for durable persistence.
+Sent after a positive RabbitMQ publisher confirmation with no mandatory return.
+This confirms broker acceptance, not database commit or delivery. An unconfirmed send may
+already have reached the broker; there is no automatic retry contract.
 ```json
 { "type": "message_accepted", "payload": { "event_id": "<uuid>" } }
 ```
 
 ### `new_message`
-Broadcast from `message-delivery` fan-out after PostgreSQL commit.
+Best-effort live event after commit. Deduplicate by `message_id`; delivery can repeat or be missed.
 ```json
 {
   "type": "new_message",

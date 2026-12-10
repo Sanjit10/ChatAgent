@@ -1,17 +1,18 @@
-# Development workflow
+# Shared code-change rules
 
-[Development instructions](README.md)
+[Development instructions](README.md) · [Workflow index](../workflows/CONTEXT.md)
 
-1. Read the assigned request or issue, relevant code, and the affected branch of
-   [system design](../../system-design.md). Consult [domain documentation](../documentation/domain.md)
-   when exploring terminology or decisions.
-2. Confirm approved scope and surface unresolved choices before implementing affected work.
-3. Implement focused changes with appropriate tests.
-4. Follow [testing and verification guidance](testing/README.md); report passed, failed,
-   skipped, and blocked checks.
-5. Update the affected feature/status documents using the
-   [documentation maintenance rules](../documentation/maintenance.md). Summarize the result
-   and decisions still needed from the user.
+## Test-first implementation
+
+See a test fail for the expected reason on unchanged code, then make it pass. Test observable
+behavior, not incidental internals. If no seam exercises the behavior, report the blocker.
+Follow [test placement and verification rules](testing/README.md).
+
+## Readability check
+
+Name the existing code path that should own the rule before editing. After green, remove
+probes and unrelated cleanup. Justify new rules, state, wrappers, or config that the existing
+path can't handle; keep required validation and error handling.
 
 ## Change boundaries
 
@@ -19,8 +20,8 @@
   [implementation index](../../architecture/implementation/README.md) to find known gaps,
   then verify against the current code.
 - Never commit `.env`, TLS keys, or local runtime artifacts.
-- Do not edit generated `internal/store/` code. Change SQL and use the code-generation step
-  in the [project README](../../../README.md#database-code-generation).
-- Preserve existing environment-variable names, including the legacy `PROT` spelling.
+- Do not edit generated `server/internal/shared/store/` code; follow
+  [code generation](../../../README.md#database-setup-and-code-generation).
+- Preserve existing environment-variable names unless a contract change is approved.
 - Do not reset broker state or change certificate trust without permission.
 - Follow [issue conventions](../issues/github.md) when ticket work is requested.

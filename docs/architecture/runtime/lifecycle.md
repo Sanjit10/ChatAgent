@@ -15,13 +15,4 @@ server; delivery must coordinate consumers and persistence/fan-out work.
 Readiness should reflect required dependency availability rather than a static process-only
 response. Opening a `database/sql` pool does not itself establish a live database connection.
 
-Observed shutdown/readiness behavior and missing failure propagation are tracked in
-[operational implementation status](../implementation/operations.md).
-
-## Local development
-
-The [project README](../../../README.md#local-development) owns prerequisites, TLS setup,
-process and broker operations, PostgreSQL bootstrap requirements, and configuration.
-Do not copy its runbook here.
-
-See [goals and scope](../context/scope.md) for deferred infrastructure work.
+See [operational implementation status](../implementation/operations.md) for what is implemented.

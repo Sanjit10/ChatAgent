@@ -4,27 +4,15 @@
 
 ## Present
 
-Message/backlog creation is transactional; eligible recipients are members active in that
-channel within 30 days. Gateway joins refresh persisted membership activity. The browser
-can reconnect a socket and deduplicates live events by saved message ID, but retrieves no backlog.
+[HTTP joins](../data/channels.md#activity-and-recipients) refresh membership activity. The browser
+can reconnect and deduplicate live events, but does not retrieve backlog.
 
-## Missing implementation
+## Missing implementation and open decisions
 
-- No authenticated replay endpoint or backlog-reading query.
-- No acknowledgment path for replayed messages.
-- No purge query or scheduled per-channel cleanup job.
-- Long-lived active sessions still need an activity-refresh policy.
+- Replay needs a backlog query, an API owner and cursor contract, and an acknowledgment
+  that does not treat a page fetch as delivery.
+- Long-lived sessions need an activity-refresh policy for `last_connected_at`.
+- Retention needs a purge query and a job owner and schedule.
 
-## Decisions before implementation
-
-- Which service hosts replay, and what is the exact route/response/cursor contract?
-- How are replayed pages acknowledged without treating a fetch as successful delivery?
-- How should long-lived channel activity refresh `last_connected_at`?
-- Where and how often does the cleanup job run?
-
-Follow [recovery/retention invariants](../data/recovery.md) rather than inventing a different
-age rule. Saved-event identity and live receipts depend on the
-[messaging work](messaging.md).
-
-Tests should cover missed-message replay, live/replay deduplication, recipient isolation,
-activity in different channels, long-lived activity, and the retention cutoff.
+Verify replay across missed messages, live duplicates, and recipient isolation; verify cleanup
+against channel-specific activity, long-lived sessions, and the [retention cutoff](../data/recovery.md#retention).

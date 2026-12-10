@@ -1,7 +1,7 @@
 # HTTP API Contract (`chat-api`)
 
 Base URL (local dev default): `https://localhost:8060`
-Internal readiness endpoint: `GET /health` on `API_INTERNAL_ADDR` (`200 OK`, `text/plain`).
+Internal health endpoint: `GET /health` on `API_INTERNAL_ADDR` (static `200 OK`, `text/plain`).
 
 ## Authentication
 

@@ -1,35 +1,25 @@
 # RabbitMQ topology
 
-[Messaging](README.md)
+[Messaging](README.md) · [Source](../../../server/internal/shared/rabbitmq/topology.go)
 
-Adapter: `internal/platform/rabbitmq/`. Static topology is declared when a connection opens.
+`ws-gateway` and `message-delivery` both declare static topology on connect. Incompatible
+existing exchanges or queues prevent startup.
 
-| Exchange | Type | Queue / binding | Purpose |
-| --- | --- | --- | --- |
-| `chat.message.commands` | Durable direct | Durable `message_delivery.persist_message`, key `message.submit` | Commands for delivery instances competing to persist a message |
-| `chat.message.events` | Durable topic | Each gateway's own transient, exclusive, server-named queue, key `message.persisted` | A copy of each persisted-message event for every gateway to filter locally |
-| `chat.message.dead_letters` | Durable topic | Durable `operations.chat_message_dead_letters`, binding `#` | Ingestion commands rejected without requeue |
+| Durable exchange | Type | Queue and binding |
+| --- | --- | --- |
+| `chat.message.commands` | Direct | Durable `message_delivery.persist_message`, key `message.submit` |
+| `chat.message.events` | Topic | One broker-named, exclusive, auto-delete queue per gateway, key `message.persisted` |
+| `chat.message.dead_letters` | Topic | Durable `operations.chat_message_dead_letters`, binding `#` |
 
-Exchange names describe command or event intent. Named queues identify their consumer and
-responsibility; RabbitMQ names connection-owned gateway queues. Source constants live in
-`internal/platform/rabbitmq/constants.go`.
-`DeclareGatewayMessageQueue` provides the per-instance queue primitive; declaring and consuming
-these queues is part of gateway startup, not static shared topology.
+Ingestion consumers compete for deliveries; redelivery is possible. Gateways must **not**
+share one queue: each needs its own copy. A fixed exclusive name instead collides across
+connections. The ingestion queue dead-letters to `chat.message.dead_letters`; there is no
+automatic replay. See [delivery lifecycle](delivery.md) for acknowledgment and retry boundaries.
 
-## Queue semantics
+## Renaming a durable queue
 
-- A shared ingestion queue distributes delivery attempts among consumers. It does **not**
-  guarantee exactly-once processing: redelivery requires an idempotency strategy.
-- A shared fan-out queue would also distribute work, preventing every gateway from seeing
-  every message. Never replace the per-instance queues with one fixed shared queue.
-- The persistence queue specifies `chat.message.dead_letters` as its dead-letter exchange.
-  Rejecting a submission without requeue sends it there; dead letters are not automatically
-  replayed.
-- Queue durability alone does not ensure message durability or confirm broker acceptance.
-  Publication safety gaps are tracked in [implementation status](../implementation/messaging.md).
-
-Receipt event routing and the retry/idempotency policies still require decisions;
-no additional receipt topology is prescribed here.
-
-See [delivery lifecycle](delivery.md) for when acknowledgment is appropriate, and the
-[project README](../../../README.md#rabbitmq-only) for local broker operations and persistence.
+Publishers address exchanges and routing keys, not queue names. Coordinate both declaring
+services: an older instance can recreate the old queue. A new queue does not inherit old
+messages. If both ingestion queues stay bound, both receive copies and publisher confirms can
+succeed even when one queue has no consumer. Deduplication prevents duplicate saved rows, not
+repeat live events. Plan for queued work and check external readers, policies, and dashboards.
