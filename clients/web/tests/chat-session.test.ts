@@ -4,7 +4,7 @@ import {
   buildWebSocketUrl,
   type SocketLike,
 } from "../src/chat-session.ts";
-import type { EndpointConfig, TimelineEntry } from "../src/types.ts";
+import type { BacklogPage, EndpointConfig, TimelineEntry } from "../src/types.ts";
 
 function makeJwt(offsetSeconds: number): string {
   const header = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
@@ -76,6 +76,14 @@ const persistedEvent = {
   },
 };
 
+const subscribed = { type: "channel_subscribed", payload: { channel_id: "ch-general" } };
+const backlogMessage = { ...persistedEvent.payload, sender_id: "u-2", channel_id: "ch-general" };
+
+async function openAndRequestSubscription(socket: FakeSocket) {
+  socket.emitOpen();
+  await vi.waitFor(() => expect(socket.sent).toHaveLength(1));
+}
+
 function createHarness() {
   const timeline: TimelineEntry[] = [];
   const sockets: FakeSocket[] = [];
@@ -98,6 +106,8 @@ function createHarness() {
       access_token: makeJwt(600),
     }),
     revoke: vi.fn().mockResolvedValue(undefined),
+    getBacklogPage: vi.fn().mockResolvedValue({ messages: [], next_since_id: null }),
+    acknowledgeBacklog: vi.fn().mockResolvedValue(undefined),
     joinChannel: vi.fn().mockImplementation(async (name: string) => ({
       channel_id: `ch-${name}`,
       name,
@@ -151,6 +161,90 @@ describe("ChatSession", () => {
       payload: { ...persistedEvent.payload, message_id: 43 },
     });
     expect(timeline).toHaveLength(2);
+  });
+
+  it("catches up after reconnect, acknowledging pages and deduplicating in both arrival orders", async () => {
+    const { session, api, sockets, timeline } = createHarness();
+    const channelId = "ch-general";
+    const liveFirst = { ...backlogMessage, message_id: 44 };
+    const replayFirst = { ...backlogMessage, message_id: 43 };
+    const missed = backlogMessage;
+    api.getBacklogPage
+      .mockResolvedValueOnce({ messages: [missed, replayFirst], next_since_id: 43 })
+      .mockResolvedValueOnce({ messages: [liveFirst], next_since_id: null });
+
+    await session.login({ email: "alice@example.test", password: "pw" });
+    await openAndRequestSubscription(sockets[0]!);
+    sockets[0]!.emitMessage(subscribed);
+    expect(api.getBacklogPage).not.toHaveBeenCalled();
+    sockets[0]!.emitClose();
+
+    await session.connectWebSocket();
+    const reconnected = sockets[1]!;
+    await openAndRequestSubscription(reconnected);
+    expect(api.getBacklogPage).not.toHaveBeenCalled();
+    reconnected.emitMessage(subscribed);
+    reconnected.emitMessage({ type: "new_message", payload: liveFirst });
+
+    await vi.waitFor(() => expect(api.acknowledgeBacklog).toHaveBeenCalledTimes(2));
+    reconnected.emitMessage({ type: "new_message", payload: replayFirst });
+
+    expect(api.getBacklogPage.mock.calls).toEqual([
+      [channelId, 0, expect.any(String)],
+      [channelId, 43, expect.any(String)],
+    ]);
+    expect(api.acknowledgeBacklog.mock.calls).toEqual([
+      [channelId, [42, 43], expect.any(String)],
+      [channelId, [44], expect.any(String)],
+    ]);
+    expect(timeline.flatMap((entry) => (entry.kind === "message" ? [entry.id] : []))).toEqual([
+      44, 42, 43,
+    ]);
+  });
+
+  it("retries unacknowledged messages on the next reconnect without rendering them again", async () => {
+    const { session, api, sockets, timeline } = createHarness();
+    api.getBacklogPage.mockResolvedValue({ messages: [backlogMessage], next_since_id: null });
+    api.acknowledgeBacklog.mockRejectedValueOnce(new Error("network error"));
+    await session.login({ email: "alice@example.test", password: "pw" });
+    await openAndRequestSubscription(sockets[0]!);
+    sockets[0]!.emitMessage(subscribed);
+
+    sockets[0]!.emitClose();
+    await session.connectWebSocket();
+    await openAndRequestSubscription(sockets[1]!);
+    sockets[1]!.emitMessage(subscribed);
+    await vi.waitFor(() => expect(timeline.at(-1)).toMatchObject({
+      kind: "error", text: "Catch-up failed. Reconnect to retry. network error",
+    }));
+
+    sockets[1]!.emitClose();
+    await session.connectWebSocket();
+    await openAndRequestSubscription(sockets[2]!);
+    sockets[2]!.emitMessage(subscribed);
+    await vi.waitFor(() => expect(api.acknowledgeBacklog).toHaveBeenCalledTimes(2));
+    expect(timeline.filter((entry) => entry.kind === "message")).toHaveLength(1);
+  });
+
+  it("does not render or acknowledge a page after its socket closes", async () => {
+    const { session, api, sockets, timeline } = createHarness();
+    const pending = Promise.withResolvers<BacklogPage>();
+    api.getBacklogPage.mockReturnValueOnce(pending.promise);
+    await session.login({ email: "alice@example.test", password: "pw" });
+    await openAndRequestSubscription(sockets[0]!);
+    sockets[0]!.emitMessage(subscribed);
+    sockets[0]!.emitClose();
+
+    await session.connectWebSocket();
+    await openAndRequestSubscription(sockets[1]!);
+    sockets[1]!.emitMessage(subscribed);
+    expect(api.getBacklogPage).toHaveBeenCalledTimes(1);
+    sockets[1]!.emitClose();
+    pending.resolve({ messages: [backlogMessage], next_since_id: null });
+    await pending.promise;
+
+    expect(timeline.filter((entry) => entry.kind === "message")).toHaveLength(0);
+    expect(api.acknowledgeBacklog).not.toHaveBeenCalled();
   });
 
   it("changes room labels only on server confirmation and preserves previous room on join failure", async () => {

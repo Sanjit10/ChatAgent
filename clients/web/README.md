@@ -6,6 +6,7 @@ Modern standalone web client for ChatAgent, built with Vite, TypeScript, semanti
 
 - **Authentication & Channels**: Sign up, sign in, token refresh/revoke, and channel joins against `chat-api` (`/api/signup`, `/api/login`, `/api/refresh`, `/api/revoke`, `/api/channels/join`) with accessible forms, autofill metadata, password visibility toggles, and post-interaction validation feedback (`:user-invalid` synced with `aria-invalid` and live announcements).
 - **Real-time channels**: WebSocket messaging against `ws-gateway` (`/ws?token=...`), automatic token refresh on expired/rejected access tokens, HTTP-resolved channel join followed by gateway subscription (`subscribe_channel` / `channel_subscribed`), database-ID message deduplication (`message_id`), and 4096 UTF-8 byte enforcement.
+- **Offline catch-up**: Click **Reconnect WS** to rejoin the room and load its [missed messages](../../docs/architecture/data/recovery.md#reconnect-replay). Messages already shown live are not added again.
 - **Modern web UX**: Native `<dialog>` endpoint settings, responsive sidebar / top-layer mobile drawer, IME-safe `Enter`-to-submit auto-growing composer (`field-sizing: content`), View Transitions between auth and chat views with programmatic focus routing, and Forced Colors / reduced-motion support.
 
 ## Prerequisites

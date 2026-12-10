@@ -7,9 +7,30 @@ package store
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 )
+
+const acknowledgeBacklog = `-- name: AcknowledgeBacklog :exec
+DELETE FROM undelivered_messages AS backlog USING messages AS m
+WHERE backlog.message_id = m.message_id
+  AND backlog.user_id = $1
+  AND m.channel_id = $2
+  AND backlog.message_id = ANY($3::integer[])
+`
+
+type AcknowledgeBacklogParams struct {
+	UserID     uuid.UUID
+	ChannelID  uuid.UUID
+	MessageIds []int32
+}
+
+func (q *Queries) AcknowledgeBacklog(ctx context.Context, arg AcknowledgeBacklogParams) error {
+	_, err := q.db.ExecContext(ctx, acknowledgeBacklog, arg.UserID, arg.ChannelID, pq.Array(arg.MessageIds))
+	return err
+}
 
 const createMessageBacklog = `-- name: CreateMessageBacklog :exec
 INSERT INTO undelivered_messages (message_id, user_id)
@@ -28,4 +49,71 @@ type CreateMessageBacklogParams struct {
 func (q *Queries) CreateMessageBacklog(ctx context.Context, arg CreateMessageBacklogParams) error {
 	_, err := q.db.ExecContext(ctx, createMessageBacklog, arg.MessageID, arg.ChannelID)
 	return err
+}
+
+const listBacklog = `-- name: ListBacklog :many
+SELECT m.message_id, m.event_id, m.user_id AS sender_id,
+       COALESCE(u.user_name, '[deleted user]') AS sender_name,
+       m.channel_id, m.content, m.sent_at
+FROM undelivered_messages AS backlog
+JOIN messages AS m USING (message_id)
+LEFT JOIN users AS u ON u.user_id = m.user_id
+WHERE backlog.user_id = $1
+  AND m.channel_id = $2
+  AND m.message_id > $3
+ORDER BY m.message_id
+LIMIT $4
+`
+
+type ListBacklogParams struct {
+	UserID    uuid.UUID
+	ChannelID uuid.UUID
+	SinceID   int32
+	PageSize  int32
+}
+
+type ListBacklogRow struct {
+	MessageID  int32
+	EventID    uuid.UUID
+	SenderID   uuid.NullUUID
+	SenderName string
+	ChannelID  uuid.UUID
+	Content    string
+	SentAt     time.Time
+}
+
+func (q *Queries) ListBacklog(ctx context.Context, arg ListBacklogParams) ([]ListBacklogRow, error) {
+	rows, err := q.db.QueryContext(ctx, listBacklog,
+		arg.UserID,
+		arg.ChannelID,
+		arg.SinceID,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListBacklogRow
+	for rows.Next() {
+		var i ListBacklogRow
+		if err := rows.Scan(
+			&i.MessageID,
+			&i.EventID,
+			&i.SenderID,
+			&i.SenderName,
+			&i.ChannelID,
+			&i.Content,
+			&i.SentAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

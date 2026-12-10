@@ -1,5 +1,6 @@
 import type {
   AuthUserResponse,
+  BacklogPage,
   JoinChannelResponse,
   LoginRequest,
   LoginResponse,
@@ -73,6 +74,43 @@ export class AuthApiClient {
         Authorization: `Bearer ${accessToken}`,
       },
       body: JSON.stringify({ name }),
+    });
+  }
+
+  async getBacklogPage(channelId: string, sinceId: number, accessToken: string): Promise<BacklogPage> {
+    const params = new URLSearchParams({ since_id: String(sinceId) });
+    const page = await this.request<BacklogPage>(`/api/channels/${encodeURIComponent(channelId)}/backlog?${params}`, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (!Array.isArray(page?.messages)) {
+      throw new ApiError("Invalid backlog page.");
+    }
+    let lastId = sinceId;
+    for (const message of page.messages) {
+      if (
+        message?.channel_id !== channelId ||
+        !Number.isSafeInteger(message.message_id) || message.message_id <= lastId ||
+        typeof message.content !== "string" || typeof message.event_id !== "string" ||
+        (message.sender_id !== null && typeof message.sender_id !== "string") ||
+        typeof message.sender_name !== "string" || typeof message.sent_at !== "string" ||
+        !Number.isFinite(Date.parse(message.sent_at))
+      ) {
+        throw new ApiError("Invalid backlog message.");
+      }
+      lastId = message.message_id;
+    }
+    if (page.next_since_id !== null && (page.next_since_id !== lastId || lastId === sinceId)) {
+      throw new ApiError("Invalid backlog cursor.");
+    }
+    return page;
+  }
+
+  async acknowledgeBacklog(channelId: string, messageIds: number[], accessToken: string): Promise<void> {
+    await this.request<null>(`/api/channels/${encodeURIComponent(channelId)}/backlog/ack`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ message_ids: messageIds }),
     });
   }
 

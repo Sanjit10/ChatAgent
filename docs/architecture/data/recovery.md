@@ -2,23 +2,20 @@
 
 [Data and recovery](README.md)
 
-These are intended features, not current endpoints or jobs. Implementation gaps and open
-contract decisions live in [recovery status](../implementation/recovery.md).
+See [recovery status](../implementation/recovery.md) for coverage and remaining work.
 
 ## Reconnect replay
 
-A saved message without a successful recipient receipt remains in `undelivered_messages`.
-On reconnect, the client retrieves missed messages through an authenticated REST `GET`
-endpoint with a `since_id`/`limit`-style pagination contract, rather than a new WebSocket
-payload type. HTTP suits pagination and request/retry semantics.
+A saved message awaiting receipt remains in `undelivered_messages`. `chat-api` serves the
+recipient's backlog for the rejoined channel via a [paginated REST GET](../../../contracts/http-api.md#get-apichannelschannel_idbacklog),
+not a new WebSocket event. Starting replay after the gateway confirms the subscription keeps
+live delivery active while catch-up runs.
 
-Replay is scoped to the requesting user's backlog, with channel filtering as required.
-Saved `message_id` values identify messages for pagination and client deduplication.
-The client deduplicates live and replay responses by that ID because the two paths may race
-around reconnect.
-
-Fetching a page is not itself proof of delivery. Endpoint placement, exact response/cursor
-semantics, and the replay receipt contract still need a decision.
+The web client shares `message_id` deduplication across live and replay arrivals. It advances
+pagination from the replay response, not from live IDs, so a newer live message cannot skip an
+older missed one. Fetching does not clear backlog: the client [acknowledges exact page IDs](../../../contracts/http-api.md#post-apichannelschannel_idbacklogack)
+after processing them, including messages it already displayed live. This is separate from
+planned [socket-write receipts](../messaging/delivery.md#planned-receipts).
 
 ## Retention
 

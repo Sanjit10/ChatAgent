@@ -9,4 +9,4 @@
 | Offline replay, deduplication, and 30-day cleanup | [Recovery and retention](recovery.md) |
 
 Persistence processing belongs to the [delivery lifecycle](../messaging/delivery.md).
-Unimplemented replay/cleanup work is tracked in [recovery status](../implementation/recovery.md).
+See [recovery status](../implementation/recovery.md) for replay coverage and cleanup gaps.

@@ -6,7 +6,7 @@ These are intended ownership boundaries, not a claim that every flow is implemen
 
 | Process | Owns | Details |
 | --- | --- | --- |
-| `chat-api` | User authentication, token lifecycle, channels, membership | [HTTP API service](auth.md) |
+| `chat-api` | User authentication, token lifecycle, channels, membership, reconnect backlog API | [HTTP API service](auth.md) |
 | `ws-gateway` | DB-free WebSocket client connections and local fan-out routing | [WebSocket gateway](gateway.md) |
 | `message-delivery` | Durable message processing and delivery bookkeeping | [Message delivery](delivery.md) |
 

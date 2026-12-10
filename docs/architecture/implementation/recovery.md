@@ -4,15 +4,18 @@
 
 ## Present
 
-[HTTP joins](../data/channels.md#activity-and-recipients) refresh membership activity. The browser
-can reconnect and deduplicate live events, but does not retrieve backlog.
+[HTTP joins](../data/channels.md#activity-and-recipients) refresh membership activity. In an
+existing web session, reconnecting catches up the first confirmed room on the new socket. The
+client shares its live deduplication state with replay, acknowledges processed pages separately,
+and can retry a failed catch-up on the next reconnect. Initial login does not replay history.
+
+[HTTP integration coverage](../../../server/internal/services/chatapi/replay_integration_test.go)
+uses PostgreSQL to verify pagination, non-destructive fetches, and recipient/channel isolation
+for acknowledgments. [Web session coverage](../../../clients/web/tests/chat-session.test.ts)
+checks missed messages, overlap in either arrival order, retry, and stale responses.
 
 ## Missing implementation and open decisions
 
-- Replay needs a backlog query, an API owner and cursor contract, and an acknowledgment
-  that does not treat a page fetch as delivery.
 - Long-lived sessions need an activity-refresh policy for `last_connected_at`.
-- Retention needs a purge query and a job owner and schedule.
-
-Verify replay across missed messages, live duplicates, and recipient isolation; verify cleanup
-against channel-specific activity, long-lived sessions, and the [retention cutoff](../data/recovery.md#retention).
+- Retention needs a purge query and a job owner and schedule. Verify cleanup against
+  channel-specific activity, long-lived sessions, and the [retention cutoff](../data/recovery.md#retention).

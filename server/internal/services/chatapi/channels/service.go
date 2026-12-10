@@ -15,6 +15,8 @@ var ErrEmptyChannelName = errors.New("channel name cannot be empty")
 type Store interface {
 	GetOrCreateChannel(context.Context, string) (store.Channel, error)
 	UpsertChannelMembership(context.Context, store.UpsertChannelMembershipParams) (store.ChannelMembership, error)
+	ListBacklog(context.Context, store.ListBacklogParams) ([]store.ListBacklogRow, error)
+	AcknowledgeBacklog(context.Context, store.AcknowledgeBacklogParams) error
 }
 
 type Channel struct {

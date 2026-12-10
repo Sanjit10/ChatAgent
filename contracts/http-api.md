@@ -34,3 +34,24 @@ PostgreSQL responds to a ping, or `503 Service Unavailable` otherwise. Both resp
 - Request (unknown fields rejected): `{ "name": string }`
 - `200 OK`: `{ "channel_id": uuid, "name": string }`
 - `400 Bad Request` on malformed JSON or empty channel name; `401 Unauthorized` on missing/invalid/expired access token.
+
+### `GET /api/channels/{channel_id}/backlog`
+- Header: `Authorization: Bearer <access_token>`.
+- Query: optional `since_id` (exclusive nonnegative 32-bit message ID; default `0`) and
+  `limit` (integer `1..100`; default `50`). Unknown or repeated parameters are rejected.
+- `200 OK` (`Cache-Control: no-store`): `{ "messages": [...], "next_since_id": integer | null }`.
+  `messages` is an array of [`new_message` payloads](ws-events.md#new_message), ordered by ascending
+  `message_id` and restricted to the caller's backlog in the requested channel. A deleted sender
+  is represented by `sender_id: null` and `sender_name: "[deleted user]"`.
+- `next_since_id` is the last returned ID when more rows are available, or `null` otherwise.
+  No matching backlog returns `messages: []` and `next_since_id: null`. Fetching does not acknowledge anything.
+- `400 Bad Request` on an invalid or zero channel UUID or invalid query; `401 Unauthorized` on
+  missing/invalid/expired access token.
+
+### `POST /api/channels/{channel_id}/backlog/ack`
+- Header: `Authorization: Bearer <access_token>`.
+- Request: `{ "message_ids": [integer, ...] }` (1–100 positive 32-bit IDs; unknown fields rejected).
+- `204 No Content`: removes only the caller's backlog rows matching both the channel and IDs.
+  IDs with no matching row are ignored, so retries are safe. Saved messages are not deleted.
+- `400 Bad Request` on an invalid or zero channel UUID or malformed body; `401 Unauthorized` on
+  missing/invalid/expired access token.

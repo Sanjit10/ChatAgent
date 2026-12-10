@@ -23,7 +23,7 @@ See [test commands](../../../README.md#testing) and the
 
 ## Remaining
 
-- Decide [receipt routing and contract](../messaging/delivery.md#planned-receipts) before adding
-  idempotent backlog deletion. [Replay, activity refresh, and cleanup](recovery.md) are also pending.
+- Decide [live receipt routing and contract](../messaging/delivery.md#planned-receipts) before
+  clearing backlog on socket writes. [Reconnect replay](recovery.md) has its own acknowledgment.
 - Client retry UX, broker reconnection, multiple workers, per-channel sequencing, and production
   topology migration are not implemented.

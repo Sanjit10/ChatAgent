@@ -4,6 +4,7 @@ import type {
   ConnectionStatus,
   EndpointConfig,
   LoginRequest,
+  NewMessagePayload,
   ServerEvent,
   SignupRequest,
   TimelineEntry,
@@ -42,7 +43,9 @@ export interface ChatSessionHooks {
 }
 
 export interface ChatSessionOptions {
-  api: Pick<AuthApiClient, "signup" | "login" | "refresh" | "revoke" | "joinChannel">;
+  api: Pick<AuthApiClient,
+    "signup" | "login" | "refresh" | "revoke" | "joinChannel" | "getBacklogPage" | "acknowledgeBacklog"
+  >;
   getConfig: () => EndpointConfig;
   createSocket?: WebSocketFactory;
   hooks?: ChatSessionHooks;
@@ -63,10 +66,7 @@ export function buildWebSocketUrl(wsBaseUrl: string, accessToken: string): strin
 }
 
 export class ChatSession {
-  private readonly api: Pick<
-    AuthApiClient,
-    "signup" | "login" | "refresh" | "revoke" | "joinChannel"
-  >;
+  private readonly api: ChatSessionOptions["api"];
   private readonly getConfig: () => EndpointConfig;
   private readonly createSocket: WebSocketFactory;
   private readonly hooks: ChatSessionHooks;
@@ -181,7 +181,6 @@ export class ChatSession {
     this.currentUser = null;
     this.channelId = null;
     this.seenMessageIds.clear();
-    this.pendingChannelNames.clear();
     const defaultRoom = this.getConfig().defaultRoom;
     this.selectedRoom = defaultRoom;
     this.desiredRoom = defaultRoom;
@@ -205,6 +204,7 @@ export class ChatSession {
   closeWebSocket(): void {
     const active = this.connection;
     this.connection = null;
+    this.pendingChannelNames.clear();
     if (active) {
       active.close();
     }
@@ -251,6 +251,7 @@ export class ChatSession {
 
     this.connection = socket;
     let opened = false;
+    let replayOnSubscription = this.channelId !== null;
 
     socket.addEventListener("open", () => {
       if (this.connection !== socket) return;
@@ -291,6 +292,10 @@ export class ChatSession {
       try {
         const parsed = JSON.parse(event.data) as ServerEvent;
         this.routeEvent(parsed);
+        if (replayOnSubscription && parsed.type === "channel_subscribed" && this.channelId) {
+          replayOnSubscription = false;
+          void this.replayBacklog(socket, this.channelId);
+        }
       } catch {
         this.appendError("Received malformed WebSocket event.");
       }
@@ -301,7 +306,8 @@ export class ChatSession {
     const name = rawName.trim() || this.getConfig().defaultRoom;
     this.desiredRoom = name;
 
-    if (!this.connection || this.connection.readyState !== WS_OPEN_READY_STATE) {
+    const socket = this.connection;
+    if (!socket || socket.readyState !== WS_OPEN_READY_STATE) {
       this.appendError("WebSocket is not connected.");
       return false;
     }
@@ -310,12 +316,16 @@ export class ChatSession {
       if (isTokenExpired(this.accessToken) && this.refreshToken) {
         await this.refreshAccessToken();
       }
+      if (this.connection !== socket) return false;
       const resolved = await this.api.joinChannel(name, this.accessToken);
+      if (this.connection !== socket) return false;
       this.pendingChannelNames.set(resolved.channel_id, resolved.name);
       this.desiredRoom = resolved.name;
       return this.sendEvent("subscribe_channel", { channel_id: resolved.channel_id });
     } catch (error) {
-      this.appendError(error instanceof Error ? error.message : String(error));
+      if (this.connection === socket) {
+        this.appendError(error instanceof Error ? error.message : String(error));
+      }
       return false;
     }
   }
@@ -336,36 +346,9 @@ export class ChatSession {
 
   routeEvent(event: ServerEvent): void {
     switch (event.type) {
-      case "new_message": {
-        const payload = event.payload as {
-          event_id: string;
-          message_id: number;
-          sender_id?: string;
-          sender_name: string;
-          content: string;
-          sent_at: string;
-        };
-        if (this.seenMessageIds.has(payload.message_id)) {
-          return;
-        }
-        this.seenMessageIds.add(payload.message_id);
-        const isSelf =
-          this.currentUser !== null &&
-          (payload.sender_id
-            ? payload.sender_id === this.currentUser.id
-            : payload.sender_name === this.currentUser.userName);
-
-        this.hooks.onTimelineAppend?.({
-          kind: "message",
-          id: payload.message_id,
-          eventId: payload.event_id,
-          senderName: payload.sender_name,
-          content: payload.content,
-          sentAt: payload.sent_at,
-          isSelf,
-        });
+      case "new_message":
+        this.appendMessage(event.payload as NewMessagePayload);
         break;
-      }
       case "channel_subscribed": {
         const payload = event.payload as { channel_id: string };
         const name = this.pendingChannelNames.get(payload.channel_id) ?? this.desiredRoom;
@@ -393,6 +376,49 @@ export class ChatSession {
       }
       default:
         this.appendError(`Unsupported event: ${event.type}`);
+    }
+  }
+
+  private appendMessage(message: NewMessagePayload): void {
+    if (this.seenMessageIds.has(message.message_id)) return;
+    const isSelf =
+      this.currentUser !== null &&
+      (message.sender_id === undefined
+        ? message.sender_name === this.currentUser.userName
+        : message.sender_id === this.currentUser.id);
+
+    this.hooks.onTimelineAppend?.({
+      kind: "message",
+      id: message.message_id,
+      eventId: message.event_id,
+      senderName: message.sender_name,
+      content: message.content,
+      sentAt: message.sent_at,
+      isSelf,
+    });
+    this.seenMessageIds.add(message.message_id);
+  }
+
+  private async replayBacklog(socket: SocketLike, channelId: string): Promise<void> {
+    const isCurrent = () => this.connection === socket && this.channelId === channelId;
+    // A live ID can be newer than a missed one, so only replay pages advance this cursor.
+    let sinceId = 0;
+    try {
+      while (isCurrent()) {
+        const page = await this.api.getBacklogPage(channelId, sinceId, this.accessToken);
+        if (!isCurrent()) return;
+        for (const message of page.messages) this.appendMessage(message);
+        if (page.messages.length > 0) {
+          await this.api.acknowledgeBacklog(channelId, page.messages.map((message) => message.message_id), this.accessToken);
+        }
+        if (page.next_since_id === null) return;
+        sinceId = page.next_since_id;
+      }
+    } catch (error) {
+      if (isCurrent()) {
+        const message = error instanceof Error ? error.message : String(error);
+        this.appendError(`Catch-up failed. Reconnect to retry. ${message}`);
+      }
     }
   }
 

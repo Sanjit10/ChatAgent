@@ -8,6 +8,7 @@ import (
 	"github.com/Sanjit10/ChatAgent/server/internal/shared/authkit"
 	"github.com/Sanjit10/ChatAgent/server/internal/shared/events"
 	"github.com/Sanjit10/ChatAgent/server/internal/shared/httpx"
+	"github.com/google/uuid"
 )
 
 const maxJoinBodyBytes = 4 * 1024
@@ -26,18 +27,27 @@ func NewHandler(service *Service, jwtSecret string) *Handler {
 
 func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/channels/join", h.JoinHandler)
+	mux.HandleFunc("GET /api/channels/{channel_id}/backlog", h.listBacklog)
+	mux.HandleFunc("POST /api/channels/{channel_id}/backlog/ack", h.acknowledgeBacklog)
 }
 
-func (h *Handler) JoinHandler(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) authenticatedUser(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
 	accessToken, err := httpx.GetBearerToken(r.Header)
 	if err != nil {
 		httpx.WriteError(w, http.StatusUnauthorized, "Missing or malformed authorization header.", err)
-		return
+		return uuid.Nil, false
 	}
-
 	userID, err := authkit.ValidateAccessToken(accessToken, h.jwtSecret)
 	if err != nil {
 		httpx.WriteError(w, http.StatusUnauthorized, "Invalid or expired access token.", err)
+		return uuid.Nil, false
+	}
+	return userID, true
+}
+
+func (h *Handler) JoinHandler(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.authenticatedUser(w, r)
+	if !ok {
 		return
 	}
 

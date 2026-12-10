@@ -50,11 +50,16 @@ export interface JoinChannelResponse {
 export interface NewMessagePayload {
   event_id: string;
   message_id: number;
-  sender_id?: string;
+  sender_id?: string | null;
   sender_name: string;
   channel_id?: string;
   content: string;
   sent_at: string;
+}
+
+export interface BacklogPage {
+  messages: NewMessagePayload[];
+  next_since_id: number | null;
 }
 
 export interface ChannelSubscribedPayload {

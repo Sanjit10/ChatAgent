@@ -91,6 +91,41 @@ describe("AuthApiClient", () => {
     await expect(client.refresh("ref")).rejects.toThrow(/timed out after 5s/i);
   });
 
+  it("fetches and acknowledges a page with the access token", async () => {
+    const message = {
+      event_id: "evt-1",
+      message_id: 8,
+      sender_id: null,
+      sender_name: "[deleted user]",
+      channel_id: "ch-1",
+      content: "missed message",
+      sent_at: "2026-10-10T12:00:00Z",
+    };
+    const page = { messages: [message], next_since_id: 8 };
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(JSON.stringify(page)))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ...page, next_since_id: 7 })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        messages: [{ ...message, channel_id: "other-room" }], next_since_id: null,
+      })));
+    const client = new AuthApiClient({ getBaseUrl: () => "https://localhost:8060", fetchImpl: fetchMock });
+
+    await expect(client.getBacklogPage("ch-1", 5, "acc-token")).resolves.toEqual(page);
+    await expect(client.acknowledgeBacklog("ch-1", [8], "acc-token")).resolves.toBeUndefined();
+    expect(fetchMock.mock.calls).toEqual([
+      ["https://localhost:8060/api/channels/ch-1/backlog?since_id=5", expect.objectContaining({
+        method: "GET", headers: expect.objectContaining({ Authorization: "Bearer acc-token" }),
+      })],
+      ["https://localhost:8060/api/channels/ch-1/backlog/ack", expect.objectContaining({
+        method: "POST", headers: expect.objectContaining({ Authorization: "Bearer acc-token" }),
+        body: JSON.stringify({ message_ids: [8] }),
+      })],
+    ]);
+    await expect(client.getBacklogPage("ch-1", 5, "acc-token")).rejects.toThrow(/backlog cursor/i);
+    await expect(client.getBacklogPage("ch-1", 5, "acc-token")).rejects.toThrow(/backlog message/i);
+  });
+
   it("joins channels with Bearer access token", async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
       new Response(JSON.stringify({ channel_id: "ch-1", name: "general" }), { status: 200 }),

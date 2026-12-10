@@ -33,6 +33,14 @@ func (s *stubChannelStore) UpsertChannelMembership(_ context.Context, params sto
 	return store.ChannelMembership{}, s.joinErr
 }
 
+func (s *stubChannelStore) ListBacklog(context.Context, store.ListBacklogParams) ([]store.ListBacklogRow, error) {
+	return nil, errors.New("unexpected backlog read")
+}
+
+func (s *stubChannelStore) AcknowledgeBacklog(context.Context, store.AcknowledgeBacklogParams) error {
+	return errors.New("unexpected backlog acknowledgment")
+}
+
 func TestJoinHandlerValidatesAuthPayloadAndMembership(t *testing.T) {
 	const secret = "test-secret"
 	userID := uuid.New()
