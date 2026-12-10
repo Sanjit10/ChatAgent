@@ -1,7 +1,9 @@
 # HTTP API Contract (`chat-api`)
 
 Base URL (local dev default): `https://localhost:8060`
-Internal health endpoint: `GET /health` on `API_INTERNAL_ADDR` (static `200 OK`, `text/plain`).
+Internal readiness: `GET /health` on `API_INTERNAL_ADDR` returns `200 OK` (`OK`) when
+PostgreSQL responds to a ping, or `503 Service Unavailable` otherwise. Both responses are
+`text/plain`. The ping uses a one-second context deadline.
 
 ## Authentication
 

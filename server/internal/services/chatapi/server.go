@@ -24,7 +24,7 @@ func NewHandlers(db *sql.DB, jwtSecret string, allowedOrigins []string) (publicH
 	channelHandler.RegisterRoutes(publicMux)
 
 	internalMux := http.NewServeMux()
-	internalMux.HandleFunc("GET /health", httpx.ReadinessHandler)
+	internalMux.HandleFunc("GET /health", httpx.ReadinessHandler(db.PingContext))
 
 	return httpx.WithCORS(publicMux, allowedOrigins), internalMux
 }

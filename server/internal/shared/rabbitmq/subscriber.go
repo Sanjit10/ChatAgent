@@ -87,4 +87,6 @@ func (c *Consumer) Run(ctx context.Context, handler func(context.Context, amqp.D
 	}
 }
 
+func (c *Consumer) IsClosed() bool { return c.conn.IsClosed() || c.channel.IsClosed() }
+
 func (c *Consumer) Close() error { return closeChannel(c.channel, c.conn) }

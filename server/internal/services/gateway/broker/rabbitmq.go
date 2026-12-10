@@ -32,6 +32,14 @@ func NewGatewayBroker(conn *amqp.Connection) (*GatewayBroker, error) {
 	}, nil
 }
 
+func (b *GatewayBroker) CheckReady(_ context.Context) error {
+	// shortcut: local state relies on AMQP heartbeat detection; add an active check if faster detection is required.
+	if b.publisher.IsClosed() || b.consumer.IsClosed() {
+		return errors.New("gateway RabbitMQ connection or channel closed")
+	}
+	return nil
+}
+
 func (b *GatewayBroker) Publish(ctx context.Context, msg events.SubmitMessage) error {
 	return b.publisher.Publish(ctx, msg)
 }

@@ -44,6 +44,8 @@ func NewIngestionPublisher(conn *amqp.Connection) (*IngestionPublisher, error) {
 
 func (p *IngestionPublisher) Done() <-chan *amqp.Error { return p.closed }
 
+func (p *IngestionPublisher) IsClosed() bool { return p.conn.IsClosed() || p.channel.IsClosed() }
+
 func (p *IngestionPublisher) Publish(ctx context.Context, submitted events.SubmitMessage) error {
 	body, err := events.EncodeSubmission(submitted)
 	if err != nil {

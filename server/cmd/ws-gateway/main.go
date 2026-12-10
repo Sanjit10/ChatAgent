@@ -74,7 +74,7 @@ func run() (err error) {
 
 	if cfg.InternalAddr != "" {
 		internalMux := http.NewServeMux()
-		internalMux.HandleFunc("GET /health", httpx.ReadinessHandler)
+		internalMux.HandleFunc("GET /health", httpx.ReadinessHandler(broker.CheckReady))
 		internalServer := &http.Server{
 			Addr:              cfg.InternalAddr,
 			Handler:           internalMux,

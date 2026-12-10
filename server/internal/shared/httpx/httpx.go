@@ -2,12 +2,14 @@
 package httpx
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 )
 
 func GetBearerToken(headers http.Header) (string, error) {
@@ -78,10 +80,18 @@ func WithCORS(next http.Handler, allowedOrigins []string) http.Handler {
 	})
 }
 
-func ReadinessHandler(w http.ResponseWriter, _ *http.Request) {
-	w.Header().Add("Content-Type", "text/plain; charset=utf-8")
-	w.WriteHeader(http.StatusOK)
-	if _, err := w.Write([]byte(http.StatusText(http.StatusOK))); err != nil {
-		log.Printf("write readiness response: %v", err)
+func ReadinessHandler(check func(context.Context) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), time.Second)
+		defer cancel()
+		if err := check(ctx); err != nil {
+			http.Error(w, http.StatusText(http.StatusServiceUnavailable), http.StatusServiceUnavailable)
+			return
+		}
+
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		if _, err := w.Write([]byte(http.StatusText(http.StatusOK))); err != nil {
+			log.Printf("write readiness response: %v", err)
+		}
 	}
 }

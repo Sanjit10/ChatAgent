@@ -8,8 +8,10 @@
   WebSockets. Listener, consumer, and ingestion-publisher failures reach the owning process;
   a live-only publisher failure is logged without retrying committed ingestion for fan-out.
 - `chat-api` and `message-delivery` ping PostgreSQL on startup; `ws-gateway` is DB-free.
-  `chat-api` and the optional gateway internal listener serve static `200` on `/health`, not
-  dependency-aware readiness. Startup does not create or migrate the database.
+  Startup does not create or migrate the database.
+- `chat-api` [probes PostgreSQL](../../../contracts/http-api.md) on its internal `/health`
+  route. The optional [gateway readiness route](../services/gateway.md#internal-readiness)
+  checks RabbitMQ state. Neither route is public; `message-delivery` remains a background worker.
 - See [local development](../../../README.md#local-development) for tooling, PostgreSQL setup
   requirements, and [test fixture ownership](../../../README.md#testing).
 

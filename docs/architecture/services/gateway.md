@@ -6,6 +6,13 @@ The gateway validates the access JWT locally and requires an origin in `ALLOWED_
 It keeps only local sessions and no PostgreSQL dependency; `server/architecture_test.go`
 and `depguard` enforce that boundary. [HTTP joins](../data/channels.md) belong to `chat-api`.
 
+## Internal readiness
+
+When `WS_INTERNAL_ADDR` is set, `GET /health` returns `200 OK` (`OK`) if the RabbitMQ
+connection and both the ingestion publisher and live consumer channels are open, or
+`503 Service Unavailable` otherwise. It uses local AMQP state, so network failures may
+not be reflected until RabbitMQ's heartbeat detects them. The probe does not publish messages.
+
 ## Backpressure and shutdown
 
 One application writer per session sends events and pings. Producers only enqueue; a full
