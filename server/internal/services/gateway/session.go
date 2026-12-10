@@ -25,8 +25,18 @@ type EventDispatcher interface {
 	HandleEvent(ctx context.Context, session *Session, event Event) error
 }
 
+type sessionSocket interface {
+	Close() error
+	SetReadLimit(int64)
+	SetReadDeadline(time.Time) error
+	SetPongHandler(func(string) error)
+	ReadMessage() (int, []byte, error)
+	SetWriteDeadline(time.Time) error
+	WriteMessage(int, []byte) error
+}
+
 type Session struct {
-	conn       *websocket.Conn
+	conn       sessionSocket
 	hub        *Hub
 	dispatcher EventDispatcher
 	egress     chan Event
@@ -35,7 +45,7 @@ type Session struct {
 	userID     uuid.UUID
 }
 
-func NewSession(conn *websocket.Conn, hub *Hub, dispatcher EventDispatcher, userID uuid.UUID) *Session {
+func NewSession(conn sessionSocket, hub *Hub, dispatcher EventDispatcher, userID uuid.UUID) *Session {
 	return &Session{
 		conn:       conn,
 		hub:        hub,
@@ -126,19 +136,20 @@ func (s *Session) ReadLoop(ctx context.Context) {
 	}
 }
 
-func (s *Session) WriteLoop(ctx context.Context) {
+func (s *Session) WriteLoop(ctx context.Context, onDelivered func(events.DeliveryReceipt)) {
 	defer s.Stop()
 	ticker := time.NewTicker(pingInterval)
 	defer ticker.Stop()
 	for {
 		var kind int
 		var body []byte
+		var event Event
 		select {
 		case <-s.done:
 			return
 		case <-ctx.Done():
 			return
-		case event := <-s.egress:
+		case event = <-s.egress:
 			kind = websocket.TextMessage
 			var err error
 			body, err = json.Marshal(event)
@@ -155,6 +166,9 @@ func (s *Session) WriteLoop(ctx context.Context) {
 		if err := s.conn.WriteMessage(kind, body); err != nil {
 			log.Printf("write WebSocket: %v", err)
 			return
+		}
+		if event.messageID > 0 {
+			onDelivered(events.DeliveryReceipt{MessageID: event.messageID, UserID: s.userID})
 		}
 	}
 }

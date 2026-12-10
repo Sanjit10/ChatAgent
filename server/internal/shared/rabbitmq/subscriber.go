@@ -19,6 +19,14 @@ type Consumer struct {
 }
 
 func NewSubmissionConsumer(conn *amqp.Connection) (*Consumer, error) {
+	return newCommandConsumer(conn, PersistMessageQueueName)
+}
+
+func NewDeliveryReceiptConsumer(conn *amqp.Connection) (*Consumer, error) {
+	return newCommandConsumer(conn, DeliveryReceiptQueueName)
+}
+
+func newCommandConsumer(conn *amqp.Connection, queue string) (*Consumer, error) {
 	channel, err := conn.Channel()
 	if err != nil {
 		return nil, err
@@ -26,7 +34,7 @@ func NewSubmissionConsumer(conn *amqp.Connection) (*Consumer, error) {
 	if err := channel.Qos(IngestionPrefetch, 0, false); err != nil {
 		return nil, errors.Join(err, closeChannel(channel, conn))
 	}
-	return startConsumer(conn, channel, PersistMessageQueueName)
+	return startConsumer(conn, channel, queue)
 }
 
 func NewGatewayConsumer(conn *amqp.Connection) (*Consumer, error) {

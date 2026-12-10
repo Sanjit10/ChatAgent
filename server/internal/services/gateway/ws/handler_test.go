@@ -9,7 +9,7 @@ import (
 )
 
 func TestCheckOriginMatchesConfiguredAllowlist(t *testing.T) {
-	handler := NewHandler(t.Context(), gateway.NewHub(), nil, "secret", []string{"https://localhost:5173", "http://localhost:5173"})
+	handler := NewHandler(t.Context(), gateway.NewHub(), nil, "secret", []string{"https://localhost:5173", "http://localhost:5173"}, nil)
 
 	allowedReq := httptest.NewRequest(http.MethodGet, "/ws", nil)
 	allowedReq.Header.Set("Origin", "https://localhost:5173")
@@ -30,7 +30,7 @@ func TestCheckOriginMatchesConfiguredAllowlist(t *testing.T) {
 }
 
 func TestServeWSRejectsMissingOrInvalidToken(t *testing.T) {
-	handler := NewHandler(t.Context(), gateway.NewHub(), nil, "secret", []string{"https://localhost:5173"})
+	handler := NewHandler(t.Context(), gateway.NewHub(), nil, "secret", []string{"https://localhost:5173"}, nil)
 
 	for _, url := range []string{"/ws", "/ws?token=not-a-valid-jwt"} {
 		req := httptest.NewRequest(http.MethodGet, url, nil)

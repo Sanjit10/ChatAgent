@@ -32,6 +32,21 @@ func (q *Queries) AcknowledgeBacklog(ctx context.Context, arg AcknowledgeBacklog
 	return err
 }
 
+const confirmDelivery = `-- name: ConfirmDelivery :exec
+DELETE FROM undelivered_messages
+WHERE message_id = $1 AND user_id = $2
+`
+
+type ConfirmDeliveryParams struct {
+	MessageID int32
+	UserID    uuid.UUID
+}
+
+func (q *Queries) ConfirmDelivery(ctx context.Context, arg ConfirmDeliveryParams) error {
+	_, err := q.db.ExecContext(ctx, confirmDelivery, arg.MessageID, arg.UserID)
+	return err
+}
+
 const createMessageBacklog = `-- name: CreateMessageBacklog :exec
 INSERT INTO undelivered_messages (message_id, user_id)
 SELECT $1::integer, user_id

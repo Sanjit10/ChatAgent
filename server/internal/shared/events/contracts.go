@@ -17,6 +17,7 @@ import (
 const (
 	SubmitType      = "message.submit"
 	PersistedType   = "message.persisted"
+	DeliveredType   = "message.delivered"
 	MaxContentBytes = 4 * 1024
 )
 
@@ -40,6 +41,18 @@ type MessagePersisted struct {
 	ChannelID  uuid.UUID `json:"channel_id"`
 	Content    string    `json:"content"`
 	SentAt     time.Time `json:"sent_at"`
+}
+
+type DeliveryReceipt struct {
+	MessageID int32     `json:"message_id"`
+	UserID    uuid.UUID `json:"user_id"`
+}
+
+func (r DeliveryReceipt) validate() error {
+	if r.MessageID <= 0 || r.UserID == uuid.Nil {
+		return errors.New("delivery receipts require a positive message_id and nonzero user_id")
+	}
+	return nil
 }
 
 func ValidateContent(content string) error {
@@ -129,4 +142,19 @@ func DecodePersisted(body []byte) (MessagePersisted, error) {
 		return m, err
 	}
 	return m, m.Validate()
+}
+
+func EncodeReceipt(receipt DeliveryReceipt) ([]byte, error) {
+	if err := receipt.validate(); err != nil {
+		return nil, err
+	}
+	return encode(DeliveredType, receipt)
+}
+
+func DecodeReceipt(body []byte) (DeliveryReceipt, error) {
+	var receipt DeliveryReceipt
+	if err := decode(body, DeliveredType, &receipt); err != nil {
+		return receipt, err
+	}
+	return receipt, receipt.validate()
 }

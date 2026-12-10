@@ -6,6 +6,10 @@ WHERE channel_id = sqlc.arg(channel_id)::uuid
   AND last_connected_at >= NOW() - INTERVAL '30 days'
 ON CONFLICT (message_id, user_id) DO NOTHING;
 
+-- name: ConfirmDelivery :exec
+DELETE FROM undelivered_messages
+WHERE message_id = sqlc.arg(message_id) AND user_id = sqlc.arg(user_id);
+
 -- name: ListBacklog :many
 SELECT m.message_id, m.event_id, m.user_id AS sender_id,
        COALESCE(u.user_name, '[deleted user]') AS sender_name,

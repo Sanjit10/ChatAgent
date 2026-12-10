@@ -106,6 +106,7 @@ func (s *Service) HandleFanout(_ context.Context, persisted events.MessagePersis
 	if err != nil {
 		return err
 	}
+	outgoing.messageID = persisted.MessageID
 	s.hub.Broadcast(persisted.ChannelID, outgoing)
 	return nil
 }

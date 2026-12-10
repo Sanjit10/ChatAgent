@@ -17,7 +17,7 @@ import (
 func TestConfirmedIngestionAndBestEffortFanout(t *testing.T) {
 	url := testsupport.RabbitMQ(t)
 	conn := connectTestRabbitMQ(t, url)
-	publisher, err := NewIngestionPublisher(conn)
+	publisher, err := NewCommandPublisher(conn)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +120,7 @@ func TestConfirmedIngestionAndBestEffortFanout(t *testing.T) {
 
 func TestSettlementFailureTerminatesConsumer(t *testing.T) {
 	conn := connectTestRabbitMQ(t, testsupport.RabbitMQ(t))
-	publisher, err := NewIngestionPublisher(conn)
+	publisher, err := NewCommandPublisher(conn)
 	if err != nil {
 		t.Fatal(err)
 	}

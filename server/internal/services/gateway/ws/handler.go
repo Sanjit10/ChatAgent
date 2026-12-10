@@ -9,6 +9,7 @@ import (
 
 	"github.com/Sanjit10/ChatAgent/server/internal/services/gateway"
 	"github.com/Sanjit10/ChatAgent/server/internal/shared/authkit"
+	"github.com/Sanjit10/ChatAgent/server/internal/shared/events"
 	"github.com/gorilla/websocket"
 )
 
@@ -18,6 +19,7 @@ type Handler struct {
 	service        *gateway.Service
 	jwtSecret      string
 	allowedOrigins []string
+	onDelivered    func(events.DeliveryReceipt)
 }
 
 func NewHandler(
@@ -26,6 +28,7 @@ func NewHandler(
 	service *gateway.Service,
 	jwtSecret string,
 	allowedOrigins []string,
+	onDelivered func(events.DeliveryReceipt),
 ) *Handler {
 	return &Handler{
 		ctx:            ctx,
@@ -33,6 +36,7 @@ func NewHandler(
 		service:        service,
 		jwtSecret:      jwtSecret,
 		allowedOrigins: slices.Clone(allowedOrigins),
+		onDelivered:    onDelivered,
 	}
 }
 
@@ -71,5 +75,5 @@ func (h *Handler) ServeWS(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.hub.Track(func() { session.ReadLoop(h.ctx) })
-	h.hub.Track(func() { session.WriteLoop(h.ctx) })
+	h.hub.Track(func() { session.WriteLoop(h.ctx, h.onDelivered) })
 }

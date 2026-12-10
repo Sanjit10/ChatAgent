@@ -15,6 +15,7 @@ var ErrInvalidSubmission = errors.New("invalid submitted message")
 
 type Repository interface {
 	PersistMessage(ctx context.Context, submitted events.SubmitMessage) (events.MessagePersisted, error)
+	ConfirmDelivery(ctx context.Context, receipt events.DeliveryReceipt) error
 }
 
 type LivePublisher interface {

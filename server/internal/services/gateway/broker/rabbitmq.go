@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"time"
 
 	"github.com/Sanjit10/ChatAgent/server/internal/shared/events"
 	"github.com/Sanjit10/ChatAgent/server/internal/shared/rabbitmq"
@@ -13,12 +14,13 @@ import (
 )
 
 type GatewayBroker struct {
-	publisher *rabbitmq.IngestionPublisher
+	publisher *rabbitmq.CommandPublisher
 	consumer  *rabbitmq.Consumer
+	receipts  chan events.DeliveryReceipt
 }
 
 func NewGatewayBroker(conn *amqp.Connection) (*GatewayBroker, error) {
-	publisher, err := rabbitmq.NewIngestionPublisher(conn)
+	publisher, err := rabbitmq.NewCommandPublisher(conn)
 	if err != nil {
 		return nil, err
 	}
@@ -29,6 +31,7 @@ func NewGatewayBroker(conn *amqp.Connection) (*GatewayBroker, error) {
 	return &GatewayBroker{
 		publisher: publisher,
 		consumer:  consumer,
+		receipts:  make(chan events.DeliveryReceipt, 64),
 	}, nil
 }
 
@@ -44,9 +47,42 @@ func (b *GatewayBroker) Publish(ctx context.Context, msg events.SubmitMessage) e
 	return b.publisher.Publish(ctx, msg)
 }
 
+func (b *GatewayBroker) EnqueueReceipt(receipt events.DeliveryReceipt) {
+	select {
+	case b.receipts <- receipt:
+	default:
+		// shortcut: replay covers overflow; use a durable handoff if lost receipts become unacceptable.
+		log.Printf("delivery receipt buffer full for message %d; leaving it for replay", receipt.MessageID)
+	}
+}
+
+func (b *GatewayBroker) publishReceipts(ctx context.Context) {
+	for ctx.Err() == nil {
+		select {
+		case <-ctx.Done():
+			return
+		case receipt := <-b.receipts:
+			publishCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			err := b.publisher.PublishReceipt(publishCtx, receipt)
+			cancel()
+			if err != nil {
+				log.Printf("could not confirm delivery receipt for message %d: %v", receipt.MessageID, err)
+			}
+		}
+	}
+}
+
 func (b *GatewayBroker) Run(ctx context.Context, onPersisted func(context.Context, events.MessagePersisted) error) error {
 	runCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
+	receiptsDone := make(chan struct{})
+	go func() {
+		defer close(receiptsDone)
+		b.publishReceipts(runCtx)
+	}()
+	defer func() {
+		cancel()
+		<-receiptsDone
+	}()
 
 	finished := make(chan error, 1)
 	go func() {
@@ -73,7 +109,7 @@ func (b *GatewayBroker) Run(ctx context.Context, onPersisted func(context.Contex
 		if stopping {
 			return err
 		}
-		return errors.Join(fmt.Errorf("ingestion publisher closed: %v", reason), err)
+		return errors.Join(fmt.Errorf("command publisher closed: %v", reason), err)
 	case <-runCtx.Done():
 		return <-finished
 	}

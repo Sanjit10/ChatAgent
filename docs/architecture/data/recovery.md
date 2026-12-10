@@ -15,7 +15,7 @@ The web client shares `message_id` deduplication across live and replay arrivals
 pagination from the replay response, not from live IDs, so a newer live message cannot skip an
 older missed one. Fetching does not clear backlog: the client [acknowledges exact page IDs](../../../contracts/http-api.md#post-apichannelschannel_idbacklogack)
 after processing them, including messages it already displayed live. This is separate from
-planned [socket-write receipts](../messaging/delivery.md#planned-receipts).
+[socket-write receipts](../messaging/delivery.md#live-delivery-receipts).
 
 ## Retention
 

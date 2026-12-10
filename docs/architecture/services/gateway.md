@@ -9,7 +9,7 @@ and `depguard` enforce that boundary. [HTTP joins](../data/channels.md) belong t
 ## Internal readiness
 
 When `WS_INTERNAL_ADDR` is set, `GET /health` returns `200 OK` (`OK`) if the RabbitMQ
-connection and both the ingestion publisher and live consumer channels are open, or
+connection and both the command publisher and live consumer channels are open, or
 `503 Service Unavailable` otherwise. It uses local AMQP state, so network failures may
 not be reflected until RabbitMQ's heartbeat detects them. The probe does not publish messages.
 
@@ -17,8 +17,9 @@ not be reflected until RabbitMQ's heartbeat detects them. The probe does not pub
 
 One application writer per session sends events and pings. Producers only enqueue; a full
 **64-event queue** or a failed socket write disconnects the client. Writes have a **5-second
-deadline**. The `Hub` lock protects registration, iteration, and subscription changes.
+deadline**. The writer hands off live receipts without waiting for the broker. The `Hub` lock
+protects registration, iteration, and subscription changes.
 
-On shutdown, stop HTTP intake, join the [live consumer](../messaging/topology.md), then close
-and join upgraded sessions before closing RabbitMQ resources. HTTP shutdown alone does not
-close WebSockets.
+On shutdown, stop HTTP intake and join the [live consumer](../messaging/topology.md) and receipt
+publisher loop. Close and join upgraded sessions before closing RabbitMQ resources. HTTP
+shutdown alone does not close WebSockets.

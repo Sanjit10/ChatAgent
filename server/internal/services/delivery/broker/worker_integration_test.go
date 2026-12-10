@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -119,7 +120,7 @@ func TestIngestionDeadLettersPrefetchCancellationAndTemporaryFailure(t *testing.
 	db := testsupport.Postgres(t)
 	submitted := seedSubmission(t, db)
 	conn := brokerConnection(t, testsupport.RabbitMQ(t))
-	publisher, err := rabbitmq.NewIngestionPublisher(conn)
+	publisher, err := rabbitmq.NewCommandPublisher(conn)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -279,4 +280,124 @@ func TestIngestionDeadLettersPrefetchCancellationAndTemporaryFailure(t *testing.
 	if _, ok, err := channel.Get(rabbitmq.DeadLetterQueueName, true); err != nil || ok {
 		t.Fatalf("temporary failure became a dead letter: %t, %v", ok, err)
 	}
+}
+
+func TestReceiptsRetryWithoutClearingOtherBacklog(t *testing.T) {
+	db := testsupport.Postgres(t)
+	conn := brokerConnection(t, testsupport.RabbitMQ(t))
+	publisher, err := rabbitmq.NewCommandPublisher(conn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	channel, err := conn.Channel()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	repo := delivery.NewPostgresRepository(db)
+	submitted := seedSubmission(t, db)
+	first, err := repo.PersistMessage(ctx, submitted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	submitted.EventID = uuid.New()
+	second, err := repo.PersistMessage(ctx, submitted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	receipt := events.DeliveryReceipt{MessageID: first.MessageID, UserID: submitted.SenderID}
+	backlog := func(messageID int32, count int, pending bool) {
+		t.Helper()
+		for {
+			var got int
+			var senderPending bool
+			if err := db.QueryRowContext(ctx, `SELECT count(*), count(*) FILTER (WHERE user_id=$2) > 0
+FROM undelivered_messages WHERE message_id=$1`, messageID, receipt.UserID).Scan(&got, &senderPending); err != nil {
+				t.Fatal(err)
+			}
+			if got == count && senderPending == pending {
+				return
+			}
+			select {
+			case <-ctx.Done():
+				t.Fatalf("message %d backlog: count=%d sender pending=%t; want %d, %t", messageID, got, senderPending, count, pending)
+			case <-time.After(20 * time.Millisecond):
+			}
+		}
+	}
+
+	if err := channel.QueueUnbind(rabbitmq.DeliveryReceiptQueueName, rabbitmq.DeliveryReceiptRoutingKey, rabbitmq.MessageCommandsExchangeName, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := publisher.PublishReceipt(ctx, receipt); !errors.Is(err, rabbitmq.ErrUnroutable) {
+		t.Fatalf("missing receipt route: %v; want unroutable", err)
+	}
+	backlog(first.MessageID, 2, true)
+	if err := channel.QueueBind(rabbitmq.DeliveryReceiptQueueName, rabbitmq.DeliveryReceiptRoutingKey, rabbitmq.MessageCommandsExchangeName, false, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	_, _, wait := runWorker(t, db, conn)
+	submissionConsumers := func(want int) {
+		t.Helper()
+		queue, err := channel.QueueDeclarePassive(rabbitmq.PersistMessageQueueName, true, false, false, false, nil)
+		if err != nil || queue.Consumers != want {
+			t.Fatalf("submission consumers = %d, %v; want %d", queue.Consumers, err, want)
+		}
+	}
+	submissionConsumers(1)
+	if _, err := db.ExecContext(ctx, `
+CREATE FUNCTION reject_test_receipt() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN RAISE EXCEPTION 'simulated receipt failure'; END $$;
+CREATE TRIGGER reject_test_receipt BEFORE DELETE ON undelivered_messages
+FOR EACH ROW EXECUTE FUNCTION reject_test_receipt();`); err != nil {
+		t.Fatal(err)
+	}
+	if err := publisher.PublishReceipt(ctx, receipt); err != nil {
+		t.Fatal(err)
+	}
+	if err := wait(); err == nil || !strings.Contains(err.Error(), "simulated receipt failure") {
+		t.Fatalf("receipt failure did not stop the worker: %v", err)
+	}
+	submissionConsumers(0)
+	backlog(first.MessageID, 2, true)
+	pending := getDelivery(t, ctx, channel, rabbitmq.DeliveryReceiptQueueName)
+	if got, err := events.DecodeReceipt(pending.Body); err != nil || got != receipt || !pending.Redelivered || pending.DeliveryMode != amqp.Persistent {
+		t.Fatalf("receipt was not durably requeued: %+v, %v (delivery: %+v)", got, err, pending)
+	}
+	if _, err := db.ExecContext(ctx, "DROP TRIGGER reject_test_receipt ON undelivered_messages"); err != nil {
+		t.Fatal(err)
+	}
+	if err := pending.Nack(false, true); err != nil {
+		t.Fatal(err)
+	}
+	runWorker(t, db, conn)
+	backlog(first.MessageID, 1, false)
+	backlog(second.MessageID, 2, true)
+	if err := publisher.PublishReceipt(ctx, receipt); err != nil {
+		t.Fatal(err)
+	}
+	for _, body := range []string{
+		fmt.Sprintf(`{"type":"message.delivered","payload":{"message_id":0,"user_id":%q}}`, receipt.UserID),
+		fmt.Sprintf(`{"type":"message.delivered","payload":{"message_id":%d,"user_id":%q}}`, first.MessageID, uuid.Nil),
+	} {
+		if err := channel.PublishWithContext(ctx, rabbitmq.MessageCommandsExchangeName, rabbitmq.DeliveryReceiptRoutingKey, true, false, amqp.Publishing{Body: []byte(body)}); err != nil {
+			t.Fatal(err)
+		}
+		invalid := getDelivery(t, ctx, channel, rabbitmq.DeadLetterQueueName)
+		if string(invalid.Body) != body || invalid.RoutingKey != rabbitmq.DeliveryReceiptRoutingKey {
+			t.Fatalf("invalid receipt did not dead-letter: %+v", invalid)
+		}
+		if err := invalid.Ack(false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	backlog(first.MessageID, 1, false)
+	backlog(second.MessageID, 2, true)
+	receipt.MessageID = second.MessageID
+	if err := publisher.PublishReceipt(ctx, receipt); err != nil {
+		t.Fatal(err)
+	}
+	backlog(second.MessageID, 1, false)
 }

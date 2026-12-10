@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -29,6 +30,7 @@ import (
 	"github.com/Sanjit10/ChatAgent/server/internal/testsupport"
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
+	"github.com/lib/pq"
 	amqp "github.com/rabbitmq/amqp091-go"
 )
 
@@ -81,7 +83,7 @@ func startGateway(t *testing.T, secret, brokerURL string) *httptest.Server {
 	}
 	hub := gateway.NewHub()
 	service := gateway.NewService(hub, broker)
-	wsHandler := ws.NewHandler(ctx, hub, service, secret, []string{"https://localhost:5173"})
+	wsHandler := ws.NewHandler(ctx, hub, service, secret, []string{"https://localhost:5173"}, broker.EnqueueReceipt)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/ws", wsHandler.ServeWS)
 	server := httptest.NewTLSServer(mux)
@@ -252,6 +254,34 @@ func persistedEvent(t *testing.T, event gateway.Event) events.MessagePersisted {
 	return persisted
 }
 
+func waitBacklog(t *testing.T, db *sql.DB, messageID int32, users ...uuid.UUID) {
+	t.Helper()
+	want := make([]string, len(users))
+	for i, userID := range users {
+		want[i] = userID.String()
+	}
+	slices.Sort(want)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	ticker := time.NewTicker(20 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		var got pq.StringArray
+		err := db.QueryRowContext(ctx, `SELECT ARRAY(SELECT user_id::text FROM undelivered_messages WHERE message_id=$1 ORDER BY user_id)`, messageID).Scan(&got)
+		if err != nil {
+			t.Fatalf("read backlog (want %v): %v", want, err)
+		}
+		if slices.Equal(got, want) {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("pending recipients = %v; want %v", got, want)
+		case <-ticker.C:
+		}
+	}
+}
+
 func TestAuthenticatedDurableChatAcrossGateways(t *testing.T) {
 	db := testsupport.Postgres(t)
 	brokerURL := testsupport.RabbitMQ(t)
@@ -262,7 +292,8 @@ func TestAuthenticatedDurableChatAcrossGateways(t *testing.T) {
 	t.Cleanup(apiServer.Close)
 
 	aliceID, aliceToken := login(t, apiServer, "alice")
-	_, bobToken := login(t, apiServer, "bob")
+	bobID, bobToken := login(t, apiServer, "bob")
+	offlineID, offlineToken := login(t, apiServer, "offline")
 
 	startDelivery(t, db, brokerURL)
 	firstGateway := startGateway(t, secret, brokerURL)
@@ -276,8 +307,12 @@ func TestAuthenticatedDurableChatAcrossGateways(t *testing.T) {
 	browserError(t, alice, "channel_required")
 
 	channelID := joinAndSubscribe(t, apiServer, aliceToken, alice, "general")
-	if joinAndSubscribe(t, apiServer, bobToken, bob, "general") != channelID {
-		t.Fatal("chat-api resolved different identities for the same channel")
+	for _, token := range []string{bobToken, offlineToken} {
+		var joined channels.Channel
+		postJSON(t, apiServer, "/api/channels/join", token, map[string]string{"name": "general"}, http.StatusOK, &joined)
+		if joined.ChannelID != channelID {
+			t.Fatal("chat-api resolved different identities for the same channel")
+		}
 	}
 	joinAndSubscribe(t, apiServer, bobToken, otherRoom, "other")
 
@@ -290,6 +325,26 @@ func TestAuthenticatedDurableChatAcrossGateways(t *testing.T) {
 		t.Fatalf("invalid browser sends persisted data: %d, %v", count, err)
 	}
 
+	// Hold deletion, not the socket write, so we can observe the committed backlog first.
+	if _, err := db.ExecContext(t.Context(), `
+CREATE FUNCTION wait_for_receipt_test() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN PERFORM pg_advisory_xact_lock(1); RETURN OLD; END $$;
+CREATE TRIGGER wait_for_receipt_test BEFORE DELETE ON undelivered_messages
+FOR EACH ROW EXECUTE FUNCTION wait_for_receipt_test();`); err != nil {
+		t.Fatal(err)
+	}
+	gate, err := db.BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := gate.Rollback(); err != nil && !errors.Is(err, sql.ErrTxDone) {
+			t.Error(err)
+		}
+	}()
+	if _, err := gate.ExecContext(t.Context(), "SELECT pg_advisory_xact_lock(1)"); err != nil {
+		t.Fatal(err)
+	}
 	send(t, alice, gateway.EventSendMessage, gateway.SendMessageInput{Message: "hello across gateways"})
 	var accepted gateway.MessageAcceptedEvent
 	var aliceMessage events.MessagePersisted
@@ -306,21 +361,24 @@ func TestAuthenticatedDurableChatAcrossGateways(t *testing.T) {
 			t.Fatalf("unexpected sender event %s", event.Type)
 		}
 	}
-	browserEvents := []gateway.Event{receive(t, bob)}
-	persisted := persistedEvent(t, browserEvents[0])
-	if accepted.EventID == uuid.Nil || accepted.EventID != persisted.EventID || aliceMessage.MessageID != persisted.MessageID || persisted.SenderID != aliceID || persisted.SenderName != "alice" || persisted.ChannelID != channelID || persisted.Content != "hello across gateways" {
+	persisted := aliceMessage
+	if accepted.EventID == uuid.Nil || accepted.EventID != persisted.EventID || persisted.SenderID != aliceID || persisted.SenderName != "alice" || persisted.ChannelID != channelID || persisted.Content != "hello across gateways" {
 		t.Fatalf("trusted facts or acceptance correlation differ: accepted=%#v, persisted=%#v", accepted, persisted)
 	}
 	saved, err := queries.GetMessageByEventID(t.Context(), accepted.EventID)
 	if err != nil || saved.MessageID != persisted.MessageID || saved.Content != persisted.Content || !saved.SentAt.Equal(persisted.SentAt) {
 		t.Fatalf("browser values are not authoritative database values: %#v, %v", saved, err)
 	}
-	if err := db.QueryRowContext(t.Context(), "SELECT count(*) FROM undelivered_messages WHERE message_id=$1", persisted.MessageID).Scan(&count); err != nil || count != 2 {
-		t.Fatalf("durable backlog = %d, %v; want both active general members", count, err)
+	waitBacklog(t, db, persisted.MessageID, aliceID, bobID, offlineID)
+	if err := gate.Rollback(); err != nil {
+		t.Fatal(err)
 	}
+	waitBacklog(t, db, persisted.MessageID, bobID, offlineID)
+	joinAndSubscribe(t, apiServer, aliceToken, alice, "away")
+	joinAndSubscribe(t, apiServer, bobToken, bob, "general")
 
 	conn := connectBroker(t, brokerURL)
-	publisher, err := rabbitmq.NewIngestionPublisher(conn)
+	publisher, err := rabbitmq.NewCommandPublisher(conn)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -330,11 +388,11 @@ func TestAuthenticatedDurableChatAcrossGateways(t *testing.T) {
 	if err := publisher.Publish(ctx, replay); err != nil {
 		t.Fatal(err)
 	}
-	browserEvents = append(browserEvents, receive(t, bob))
-	duplicate := persistedEvent(t, browserEvents[1])
+	duplicate := persistedEvent(t, receive(t, bob))
 	if duplicate.MessageID != persisted.MessageID || !duplicate.SentAt.Equal(persisted.SentAt) {
 		t.Fatal("idempotent redelivery created new saved facts")
 	}
+	waitBacklog(t, db, persisted.MessageID, offlineID)
 	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM Messages WHERE event_id=$1", persisted.EventID).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("submitted replay duplicated persistence: %d, %v", count, err)
 	}
@@ -345,13 +403,9 @@ func TestAuthenticatedDurableChatAcrossGateways(t *testing.T) {
 	if err := fanout.Publish(ctx, persisted); err != nil {
 		t.Fatal(err)
 	}
-	browserEvents = append(browserEvents, receive(t, bob))
-	duplicate = persistedEvent(t, browserEvents[2])
+	duplicate = persistedEvent(t, receive(t, bob))
 	if duplicate.MessageID != persisted.MessageID {
 		t.Fatal("persisted replay changed the browser deduplication key")
-	}
-	if len(browserEvents) != 3 {
-		t.Fatalf("replayed live events = %d; want 3", len(browserEvents))
 	}
 	if err := otherRoom.SetReadDeadline(time.Now().Add(300 * time.Millisecond)); err != nil {
 		t.Fatal(err)

@@ -7,14 +7,15 @@ existing exchanges or queues prevent startup.
 
 | Durable exchange | Type | Queue and binding |
 | --- | --- | --- |
-| `chat.message.commands` | Direct | Durable `message_delivery.persist_message`, key `message.submit` |
+| `chat.message.commands` | Direct | Durable `message_delivery.persist_message`, key `message.submit`; durable `message_delivery.confirm_delivery`, key `message.delivered` |
 | `chat.message.events` | Topic | One broker-named, exclusive, auto-delete queue per gateway, key `message.persisted` |
 | `chat.message.dead_letters` | Topic | Durable `operations.chat_message_dead_letters`, binding `#` |
 
 Ingestion consumers compete for deliveries; redelivery is possible. Gateways must **not**
 share one queue: each needs its own copy. A fixed exclusive name instead collides across
-connections. The ingestion queue dead-letters to `chat.message.dead_letters`; there is no
-automatic replay. See [delivery lifecycle](delivery.md) for acknowledgment and retry boundaries.
+connections. Both command queues dead-letter to `chat.message.dead_letters`; there is no
+automatic dead-letter replay. Deploy the delivery consumer before upgrading gateways that
+publish receipts. See [delivery lifecycle](delivery.md) for acknowledgment and retry boundaries.
 
 ## Renaming a durable queue
 

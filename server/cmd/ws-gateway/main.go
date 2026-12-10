@@ -53,7 +53,7 @@ func run() (err error) {
 
 	hub := gateway.NewHub()
 	service := gateway.NewService(hub, broker)
-	wsHandler := ws.NewHandler(ctx, hub, service, cfg.JWTSecret, cfg.AllowedOrigins)
+	wsHandler := ws.NewHandler(ctx, hub, service, cfg.JWTSecret, cfg.AllowedOrigins, broker.EnqueueReceipt)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/ws", wsHandler.ServeWS)

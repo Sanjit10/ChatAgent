@@ -17,7 +17,7 @@ var (
 	ErrPublisherClosed = errors.New("publisher channel closed")
 )
 
-type IngestionPublisher struct {
+type CommandPublisher struct {
 	conn          *amqp.Connection
 	channel       *amqp.Channel
 	gate          chan struct{}
@@ -26,7 +26,7 @@ type IngestionPublisher struct {
 	closed        <-chan *amqp.Error
 }
 
-func NewIngestionPublisher(conn *amqp.Connection) (*IngestionPublisher, error) {
+func NewCommandPublisher(conn *amqp.Connection) (*CommandPublisher, error) {
 	channel, err := conn.Channel()
 	if err != nil {
 		return nil, err
@@ -34,7 +34,7 @@ func NewIngestionPublisher(conn *amqp.Connection) (*IngestionPublisher, error) {
 	if err := channel.Confirm(false); err != nil {
 		return nil, errors.Join(err, closeChannel(channel, conn))
 	}
-	return &IngestionPublisher{
+	return &CommandPublisher{
 		conn: conn, channel: channel, gate: make(chan struct{}, 1),
 		confirmations: channel.NotifyPublish(make(chan amqp.Confirmation, 1)),
 		returns:       channel.NotifyReturn(make(chan amqp.Return, 1)),
@@ -42,15 +42,27 @@ func NewIngestionPublisher(conn *amqp.Connection) (*IngestionPublisher, error) {
 	}, nil
 }
 
-func (p *IngestionPublisher) Done() <-chan *amqp.Error { return p.closed }
+func (p *CommandPublisher) Done() <-chan *amqp.Error { return p.closed }
 
-func (p *IngestionPublisher) IsClosed() bool { return p.conn.IsClosed() || p.channel.IsClosed() }
+func (p *CommandPublisher) IsClosed() bool { return p.conn.IsClosed() || p.channel.IsClosed() }
 
-func (p *IngestionPublisher) Publish(ctx context.Context, submitted events.SubmitMessage) error {
+func (p *CommandPublisher) Publish(ctx context.Context, submitted events.SubmitMessage) error {
 	body, err := events.EncodeSubmission(submitted)
 	if err != nil {
 		return err
 	}
+	return p.publish(ctx, SubmitMessageRoutingKey, submitted.EventID.String(), body)
+}
+
+func (p *CommandPublisher) PublishReceipt(ctx context.Context, receipt events.DeliveryReceipt) error {
+	body, err := events.EncodeReceipt(receipt)
+	if err != nil {
+		return err
+	}
+	return p.publish(ctx, DeliveryReceiptRoutingKey, "", body)
+}
+
+func (p *CommandPublisher) publish(ctx context.Context, key, eventID string, body []byte) error {
 	select {
 	case p.gate <- struct{}{}:
 		defer func() { <-p.gate }()
@@ -63,11 +75,11 @@ func (p *IngestionPublisher) Publish(ctx context.Context, submitted events.Submi
 	stop := abortOnCancel(ctx, p.conn)
 	defer stop()
 	sequence := p.channel.GetNextPublishSeqNo()
-	if err := p.channel.PublishWithContext(ctx, MessageCommandsExchangeName, SubmitMessageRoutingKey, true, false, amqp.Publishing{
+	if err := p.channel.PublishWithContext(ctx, MessageCommandsExchangeName, key, true, false, amqp.Publishing{
 		ContentType: "application/json", DeliveryMode: amqp.Persistent,
-		MessageId: submitted.EventID.String(), Body: body,
+		MessageId: eventID, Body: body,
 	}); err != nil {
-		return fmt.Errorf("publish submission: %w", err)
+		return fmt.Errorf("publish %s: %w", key, err)
 	}
 	return waitConfirmation(ctx, sequence, p.confirmations, p.returns, p.closed)
 }
@@ -114,7 +126,7 @@ func waitConfirmation(ctx context.Context, sequence uint64, confirmations <-chan
 	}
 }
 
-func (p *IngestionPublisher) Close() error { return closeChannel(p.channel, p.conn) }
+func (p *CommandPublisher) Close() error { return closeChannel(p.channel, p.conn) }
 
 type FanoutPublisher struct {
 	conn    *amqp.Connection

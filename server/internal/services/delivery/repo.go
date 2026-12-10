@@ -84,6 +84,13 @@ func (r *PostgresRepository) PersistMessage(ctx context.Context, submitted event
 	return persisted, nil
 }
 
+func (r *PostgresRepository) ConfirmDelivery(ctx context.Context, receipt events.DeliveryReceipt) error {
+	return store.New(r.db).ConfirmDelivery(ctx, store.ConfirmDeliveryParams{
+		MessageID: receipt.MessageID,
+		UserID:    receipt.UserID,
+	})
+}
+
 // ClassifyPersistenceError maps permanent PostgreSQL constraint failures on messages
 // to ErrInvalidSubmission while leaving transient or recipient FK-race errors retryable.
 func ClassifyPersistenceError(err error) error {

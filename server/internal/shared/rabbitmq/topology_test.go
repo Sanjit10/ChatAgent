@@ -112,6 +112,11 @@ func TestDeclareStaticTopologyUsesRoleSpecificProperties(t *testing.T) {
 			durable: true,
 			args:    amqp.Table{"x-dead-letter-exchange": DeadLetterExchangeName},
 		},
+		{
+			name:    DeliveryReceiptQueueName,
+			durable: true,
+			args:    amqp.Table{"x-dead-letter-exchange": DeadLetterExchangeName},
+		},
 	}
 	if !reflect.DeepEqual(channel.queues, wantQueues) {
 		t.Fatalf("queue declarations mismatch\n got: %#v\nwant: %#v", channel.queues, wantQueues)
@@ -120,6 +125,7 @@ func TestDeclareStaticTopologyUsesRoleSpecificProperties(t *testing.T) {
 	wantBindings := []bindingDeclaration{
 		{queue: DeadLetterQueueName, key: DeadLetterBindingKey, exchange: DeadLetterExchangeName},
 		{queue: PersistMessageQueueName, key: SubmitMessageRoutingKey, exchange: MessageCommandsExchangeName},
+		{queue: DeliveryReceiptQueueName, key: DeliveryReceiptRoutingKey, exchange: MessageCommandsExchangeName},
 	}
 	if !reflect.DeepEqual(channel.bindings, wantBindings) {
 		t.Fatalf("binding declarations mismatch\n got: %#v\nwant: %#v", channel.bindings, wantBindings)

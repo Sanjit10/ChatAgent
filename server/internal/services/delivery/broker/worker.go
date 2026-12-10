@@ -10,12 +10,15 @@ import (
 	"github.com/Sanjit10/ChatAgent/server/internal/services/delivery"
 	"github.com/Sanjit10/ChatAgent/server/internal/shared/events"
 	"github.com/Sanjit10/ChatAgent/server/internal/shared/rabbitmq"
+	"github.com/Sanjit10/ChatAgent/server/internal/shared/runtime"
 	amqp "github.com/rabbitmq/amqp091-go"
 )
 
 type Worker struct {
 	processor *delivery.Processor
 	consumer  *rabbitmq.Consumer
+	receipts  *rabbitmq.Consumer
+	repo      delivery.Repository
 	fanout    *rabbitmq.FanoutPublisher
 }
 
@@ -28,36 +31,42 @@ func NewWorker(conn *amqp.Connection, repo delivery.Repository) (*Worker, error)
 	if err != nil {
 		return nil, errors.Join(err, fanout.Close())
 	}
+	receipts, err := rabbitmq.NewDeliveryReceiptConsumer(conn)
+	if err != nil {
+		return nil, errors.Join(err, consumer.Close(), fanout.Close())
+	}
 	return &Worker{
 		processor: delivery.NewProcessor(repo, fanout),
 		consumer:  consumer,
+		receipts:  receipts,
+		repo:      repo,
 		fanout:    fanout,
 	}, nil
 }
 
 // Run has one synchronous worker. PostgreSQL message_id is the v1 order, not a gap-free sequence.
 func (w *Worker) Run(ctx context.Context) error {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	watchFinished := make(chan struct{})
-	go func() {
-		defer close(watchFinished)
-		select {
-		case reason := <-w.fanout.Done():
-			if ctx.Err() == nil {
-				log.Printf("live publisher closed; committed messages remain durable: %v", reason)
-			}
-		case <-ctx.Done():
+	return runtime.RunGroup(ctx,
+		func(ctx context.Context) error { return w.consumer.Run(ctx, w.handleDelivery) },
+		func(ctx context.Context) error { return w.receipts.Run(ctx, w.handleReceipt) },
+		w.watchFanout,
+	)
+}
+
+func (w *Worker) watchFanout(ctx context.Context) error {
+	select {
+	case <-ctx.Done():
+	case reason := <-w.fanout.Done():
+		if ctx.Err() == nil {
+			log.Printf("live publisher closed; committed messages remain durable: %v", reason)
 		}
-	}()
-	err := w.consumer.Run(ctx, w.handleDelivery)
-	cancel()
-	<-watchFinished
-	return err
+		<-ctx.Done()
+	}
+	return nil
 }
 
 func (w *Worker) Close() error {
-	return errors.Join(w.consumer.Close(), w.fanout.Close())
+	return errors.Join(w.consumer.Close(), w.receipts.Close(), w.fanout.Close())
 }
 
 func SettlementFor(err error) rabbitmq.AckType {
@@ -92,4 +101,19 @@ func (w *Worker) handleDelivery(ctx context.Context, msg amqp.Delivery) error {
 	}
 	w.processor.PublishLive(ctx, persisted)
 	return nil
+}
+
+func (w *Worker) handleReceipt(ctx context.Context, msg amqp.Delivery) error {
+	receipt, err := events.DecodeReceipt(msg.Body)
+	if err != nil {
+		log.Printf("reject invalid delivery receipt: %v", err)
+		return msg.Nack(false, false)
+	}
+	if err := w.repo.ConfirmDelivery(ctx, receipt); err != nil {
+		if ctx.Err() != nil {
+			return nil // Channel cleanup requeues unfinished work on shutdown.
+		}
+		return errors.Join(fmt.Errorf("confirm delivery for message %d: %w", receipt.MessageID, err), msg.Nack(false, true))
+	}
+	return msg.Ack(false)
 }

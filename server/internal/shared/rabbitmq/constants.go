@@ -10,6 +10,8 @@ const (
 	MessageCommandsExchangeName = "chat.message.commands"
 	PersistMessageQueueName     = "message_delivery.persist_message"
 	SubmitMessageRoutingKey     = events.SubmitType
+	DeliveryReceiptQueueName    = "message_delivery.confirm_delivery"
+	DeliveryReceiptRoutingKey   = events.DeliveredType
 
 	MessageEventsExchangeName  = "chat.message.events"
 	MessagePersistedRoutingKey = events.PersistedType

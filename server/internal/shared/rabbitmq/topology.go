@@ -83,8 +83,15 @@ func declareMessageCommandTopology(channel topologyChannel) error {
 		return fmt.Errorf("declare message-command exchange %q: %w", MessageCommandsExchangeName, err)
 	}
 
+	if err := declareCommandQueue(channel, PersistMessageQueueName, SubmitMessageRoutingKey); err != nil {
+		return err
+	}
+	return declareCommandQueue(channel, DeliveryReceiptQueueName, DeliveryReceiptRoutingKey)
+}
+
+func declareCommandQueue(channel topologyChannel, name, key string) error {
 	queue, err := channel.QueueDeclare(
-		PersistMessageQueueName,
+		name,
 		true,
 		false,
 		false,
@@ -92,21 +99,10 @@ func declareMessageCommandTopology(channel topologyChannel) error {
 		amqp.Table{"x-dead-letter-exchange": DeadLetterExchangeName},
 	)
 	if err != nil {
-		return fmt.Errorf("declare message-persistence queue %q: %w", PersistMessageQueueName, err)
+		return fmt.Errorf("declare command queue %q: %w", name, err)
 	}
-	if err := channel.QueueBind(
-		queue.Name,
-		SubmitMessageRoutingKey,
-		MessageCommandsExchangeName,
-		false,
-		nil,
-	); err != nil {
-		return fmt.Errorf(
-			"bind message-persistence queue %q to exchange %q: %w",
-			queue.Name,
-			MessageCommandsExchangeName,
-			err,
-		)
+	if err := channel.QueueBind(queue.Name, key, MessageCommandsExchangeName, false, nil); err != nil {
+		return fmt.Errorf("bind command queue %q to exchange %q: %w", queue.Name, MessageCommandsExchangeName, err)
 	}
 	return nil
 }

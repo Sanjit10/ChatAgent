@@ -9,8 +9,9 @@ import (
 
 // Event is the client WebSocket protocol envelope, not a broker envelope.
 type Event struct {
-	Type    string          `json:"type"`
-	Payload json.RawMessage `json:"payload"`
+	Type      string          `json:"type"`
+	Payload   json.RawMessage `json:"payload"`
+	messageID int32
 }
 
 const (
